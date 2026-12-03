@@ -197,6 +197,15 @@ function candidatePaths(): readonly string[] {
   if (override !== undefined && override.length > 0) return [override]
 
   const paths: string[] = []
+  // Qoder CN 实测布局（Windows/Linux/macOS 同形）：数据目录是 **点开头**的
+  // `~/.qoder-cn`（不是 `%APPDATA%\Qoder CN`），旧缓存落在
+  // `<data>/shared_client/cache/machine_token.json`（全小写、下划线分隔）。
+  // ⚠️ 真实缺陷（2026-12-03 本机实测）：只列 `%APPDATA%\Qoder*\SharedClientCache`
+  // 时，装了 Qoder CN 的机器**一个候选都不命中** → 一个 machine 头都不发 →
+  // `/sash/api/v1/me/campaigns` 只回 1 条 `VIEW_DETAILS` → 面板显示「未开启」。
+  for (const dir of QODER_DATA_DIR_NAMES) {
+    paths.push(join(homedir(), dir, 'shared_client', 'cache', 'machine_token.json'))
+  }
   const appData = process.env.APPDATA
   if (appData !== undefined && appData.length > 0) {
     for (const dir of ['Qoder', 'Qoder CN']) {

@@ -51688,6 +51688,9 @@ function candidatePaths() {
   const override = process.env.QODER_MACHINE_TOKEN_PATH;
   if (override !== void 0 && override.length > 0) return [override];
   const paths = [];
+  for (const dir of QODER_DATA_DIR_NAMES) {
+    paths.push(join5(homedir3(), dir, "shared_client", "cache", "machine_token.json"));
+  }
   const appData = process.env.APPDATA;
   if (appData !== void 0 && appData.length > 0) {
     for (const dir of ["Qoder", "Qoder CN"]) {
