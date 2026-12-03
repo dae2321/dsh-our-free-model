@@ -65,7 +65,8 @@ export async function verifyChannelCreditsUi() {
   }
   // qodercn 已从「可签到」名单移出：官方 2026-12 下线每日签到，界面不该再给
   // 「一键领取」入口（余额查询保留）。这条用例因此也要能发现「又把它加回来」。
-  const claimable = new Set(['lobsterai', 'qoder', 'trae', 'loomy', 'minimax', 'zcode'])
+  // minimaxintl（MiniMax 国际站 minimax.io）随 PR #1040 加入，仍可签到。
+  const claimable = new Set(['lobsterai', 'qoder', 'trae', 'loomy', 'minimax', 'minimaxintl', 'zcode'])
   for (const provider of [...claimable, 'cline', 'raccoon', 'gemini']) {
     const app = mount(provider, async () => ({ accounts: [] }))
     await settle()
