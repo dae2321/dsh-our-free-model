@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import ts from 'typescript'
 import { registerHooks } from 'node:module'
+import { fileURLToPath } from 'node:url'
 
 const sourceRoot = new URL('../vendor/channel-pack/src/', import.meta.url).href
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'ofm-qoder-machine-'))
@@ -14,14 +15,15 @@ const hooks = registerHooks({
   resolve(specifier, context, next) {
     if (context.parentURL?.startsWith(sourceRoot) && specifier.endsWith('.js')) {
       const url = new URL(specifier.replace(/\.js$/, '.ts'), context.parentURL).href
-      if (fs.existsSync(new URL(url).pathname)) return { url, shortCircuit: true }
+      if (fs.existsSync(fileURLToPath(url))) return { url, shortCircuit: true }
     }
     return next(specifier, context)
   },
   load(url, context, next) {
     if (url.startsWith(sourceRoot) && url.endsWith('.ts')) {
-      return { format: 'module', shortCircuit: true, source: ts.transpileModule(fs.readFileSync(new URL(url).pathname, 'utf8'), {
-        fileName: new URL(url).pathname, compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+      const file = fileURLToPath(url)
+      return { format: 'module', shortCircuit: true, source: ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+        fileName: file, compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
       }).outputText }
     }
     return next(url, context)
@@ -54,23 +56,26 @@ try {
 
   assert.deepEqual(runtimeInfoArgs(), ['3', '--account-stdin'], 'runtime-info still gets environment + account-stdin')
 
+  // 0.6.x 的 .bin 文件名跟平台走：win32 上可执行文件叫 `runtime-info.exe-<平台>-<架构>-<哈希>`。
+  const exe = process.platform === 'win32' ? 'runtime-info.exe' : 'runtime-info'
+  const platformTag = process.platform === 'win32' ? 'windows' : process.platform
   // Qoder CN 0.6.x puts the executable directly under .bin/ with a platform/arch/hash suffix.
-  const newHome = homeWith({ '.qoder-cn/.bin/runtime-info-linux-x64-deadbeef': '' })
+  const newHome = homeWith({ [`.qoder-cn/.bin/${exe}-${platformTag}-x64-deadbeef`]: '' })
   assert.equal(
     findRuntimeInfoExecutable(newHome),
-    path.join(newHome, '.qoder-cn', '.bin', 'runtime-info-linux-x64-deadbeef'),
+    path.join(newHome, '.qoder-cn', '.bin', `${exe}-${platformTag}-x64-deadbeef`),
     'new .bin/runtime-info-<platform>-<arch>-<hash> layout is found',
   )
   // Legacy layout stays supported: .bin/umid-<platform>-<hash>/runtime-info(.exe).
-  const legacyHome = homeWith({ '.qoder/.bin/umid-linux-x64-hash/runtime-info': '' })
+  const legacyHome = homeWith({ [`.qoder/.bin/umid-${platformTag}-x64-hash/${exe}`]: '' })
   assert.equal(
     findRuntimeInfoExecutable(legacyHome),
-    path.join(legacyHome, '.qoder', '.bin', 'umid-linux-x64-hash', 'runtime-info'),
+    path.join(legacyHome, '.qoder', '.bin', `umid-${platformTag}-x64-hash`, exe),
     'legacy umid-<hash> directory layout is still found',
   )
   assert.equal(findRuntimeInfoExecutable(homeWith({})), undefined, 'missing data dir degrades to undefined')
   // A directory named like the executable must not be mistaken for it.
-  const dirAsExe = homeWith({ '.qoder-cn/.bin/runtime-info-linux-x64-fake/nested': '' })
+  const dirAsExe = homeWith({ [`.qoder-cn/.bin/${exe}-${platformTag}-x64-fake/nested`]: '' })
   assert.equal(findRuntimeInfoExecutable(dirAsExe), undefined, 'only real executable files are accepted')
 
   // Real spawn is disabled for isolation; the current-session umid-cache is the first fallback.
