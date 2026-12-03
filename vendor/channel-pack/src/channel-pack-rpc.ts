@@ -2350,6 +2350,19 @@ if (provider === LOBSTERAI.id) {
       // 各渠道显式分派协议，未知或退役渠道不调用任何默认端点。
       case 'credits.status': {
         const req = payload as RpcCreditsStatusRequest
+        // Qoder 中国版：官方已下线每日签到（2026-12-03 实测，活动接口只回一条
+        // 订阅推广用的 `VIEW_DETAILS`，没有任何 `CLAIM_BENEFIT`）。故不再查询、
+        // 不再领取 —— 状态如实返回 null，与 Cline / Raccoon 同款「本渠道没有
+        // 签到」的口径（`isUnsupportedCheckin` 会把领取侧的文案计为跳过）。
+        if (req.provider === QODER_CN.id) {
+          const accounts = await pool.listAccounts(req.provider)
+          return {
+            ok: true,
+            value: {
+              accounts: accounts.map((entry) => ({ accountId: entry.id, nickname: entry.nickname, status: null })),
+            } satisfies RpcCreditsStatusResponse,
+          }
+        }
         if (req.provider === LOBSTERAI.id) {
           // LobsterAI 没有独立的「签到状态」端点：活动状态要经
 
@@ -2424,6 +2437,14 @@ if (provider === LOBSTERAI.id) {
       case 'credits.claimAll': {
         const req = payload as RpcCreditsClaimAllRequest
         const accounts = await pool.listAccounts(req.provider)
+        // 官方已取消 Qoder 中国版每日签到：连活动列表都不查，直接如实报「不支持」。
+        // ⚠️ 必须放在 `isQoderFamily` 之前 —— 否则国际版分支会把中国版一起带走。
+        if (req.provider === QODER_CN.id) {
+          return {
+            ok: false,
+            error: { code: 'bad-request', message: 'Qoder 中国版不支持每日签到（官方已下线该活动）' },
+          }
+        }
         if (isQoderFamily(req.provider)) {
           const { product } = requireQoderFamily(req.provider)
           // Qoder 的领取流程**自带活动列表查询**（loadCampaigns → 逐个 claim），

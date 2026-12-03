@@ -54516,6 +54516,7 @@ function isUnsupportedCheckin(message) {
   return message.includes("\u4E0D\u652F\u6301\u6BCF\u65E5\u7B7E\u5230") || message.includes("unsupported provider");
 }
 function isAutoCheckinExcluded(provider) {
+  if (provider === "qodercn") return true;
   return provider === ZCODE.id;
 }
 function describeRun(totals) {
@@ -55979,6 +55980,15 @@ function registerChannelPackEndpoints(ctx, pool, lobsterai, qoder, qoderCn, trae
       // 各渠道显式分派协议，未知或退役渠道不调用任何默认端点。
       case "credits.status": {
         const req = payload;
+        if (req.provider === QODER_CN.id) {
+          const accounts = await pool.listAccounts(req.provider);
+          return {
+            ok: true,
+            value: {
+              accounts: accounts.map((entry) => ({ accountId: entry.id, nickname: entry.nickname, status: null }))
+            }
+          };
+        }
         if (req.provider === LOBSTERAI.id) {
           const accounts = await pool.listAccounts(req.provider);
           return {
@@ -56034,6 +56044,12 @@ function registerChannelPackEndpoints(ctx, pool, lobsterai, qoder, qoderCn, trae
       case "credits.claimAll": {
         const req = payload;
         const accounts = await pool.listAccounts(req.provider);
+        if (req.provider === QODER_CN.id) {
+          return {
+            ok: false,
+            error: { code: "bad-request", message: "Qoder \u4E2D\u56FD\u7248\u4E0D\u652F\u6301\u6BCF\u65E5\u7B7E\u5230\uFF08\u5B98\u65B9\u5DF2\u4E0B\u7EBF\u8BE5\u6D3B\u52A8\uFF09" }
+          };
+        }
         if (isQoderFamily(req.provider)) {
           const { product } = requireQoderFamily(req.provider);
           const value = await collectClaimResults(accounts, void 0, {

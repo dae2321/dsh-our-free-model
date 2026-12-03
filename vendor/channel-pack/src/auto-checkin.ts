@@ -359,6 +359,10 @@ export function isUnsupportedCheckin(message: string): boolean {
  *   浏览器弹出来是用户自己能理解的交互。
  */
 export function isAutoCheckinExcluded(provider: string): boolean {
+  // Qoder 中国版：官方已下线每日签到（2026-12-03 实测活动接口只回订阅推广的
+  // `VIEW_DETAILS`），领取侧也已显式返回「不支持每日签到」。登记在这里是为了
+  // 让自动签到**连那一行状态都不必渲染**，而不是每天报一次「不支持」。
+  if (provider === 'qodercn') return true
   return provider === ZCODE.id
 }
 

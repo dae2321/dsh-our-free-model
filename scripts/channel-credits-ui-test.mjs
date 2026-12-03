@@ -63,7 +63,9 @@ export async function verifyChannelCreditsUi() {
     subscribe()
     return { calls, errors, cells, button, text, cleanup, events, nodes: () => nodes(render()) }
   }
-  const claimable = new Set(['lobsterai', 'qoder', 'qodercn', 'trae', 'loomy', 'minimax', 'zcode'])
+  // qodercn 已从「可签到」名单移出：官方 2026-12 下线每日签到，界面不该再给
+  // 「一键领取」入口（余额查询保留）。这条用例因此也要能发现「又把它加回来」。
+  const claimable = new Set(['lobsterai', 'qoder', 'trae', 'loomy', 'minimax', 'zcode'])
   for (const provider of [...claimable, 'cline', 'raccoon', 'gemini']) {
     const app = mount(provider, async () => ({ accounts: [] }))
     await settle()

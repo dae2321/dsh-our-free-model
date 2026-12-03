@@ -6100,7 +6100,9 @@ window.__ModuleLoader__.load({
     const CHANNEL_CREDITS = {
       lobsterai: { claim: true },
       qoder: { claim: true },
-      qodercn: { claim: true },
+      // Qoder 中国版：官方已下线每日签到（2026-12-03），故不给「一键领取」入口。
+      // 余额查询仍然保留 —— 那条端点没变，且用户需要看到额度。
+      qodercn: {},
       trae: { claim: true },
       cline: { unit: 'dollars' },
       loomy: { claim: true },
