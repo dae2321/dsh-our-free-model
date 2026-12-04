@@ -19,6 +19,14 @@
 </div>
 
 <div align="center">
+  <img src="docs/images/qq-group-1049452906.jpg" alt="OFM技术交流[19]入群二维码（群号：1049452906）" width="220">
+  <br>
+  <b>QQ 群：1049452906（OFM技术交流[19]）</b>
+  <br>
+  扫码加入群聊，交流插件使用心得、反馈问题与分享玩法。
+</div>
+
+<div align="center">
 
 > 在 dsh 里装上插件即可使用免费车道，无需登录、注册或填写 API Key。
 >
@@ -116,7 +124,7 @@ Windows 版随 Release 发布。macOS 版是社区构建，未做 Apple 签名�
 宿主限制 `link:` 依赖或 junction 时，用可信源码打出的 tarball 装进 profile：把包放进 `<DSH_HOME>/profiles/<profile>/vendor/`，在 profile 的 `package.json` dependencies 里指向它，再把 `dsh-our-free-model` 追加到 `dsh.profile.bundles`。
 
 ```json
-"dsh-our-free-model": "file:./vendor/dsh-our-free-model-2.9.2.tgz"
+"dsh-our-free-model": "file:./vendor/dsh-our-free-model-2.9.3.tgz"
 ```
 
 文件名版本跟随仓库 `package.json`，不要换成同名 npm 注册表版本。完整步骤与注意事项见[安装说明](docs/install.md#手工安装本地-tarball)。
@@ -244,14 +252,6 @@ node scripts/host-selftest.mjs
 各组件的来源与致谢记录见[致谢与来源记录](docs/acknowledgements.md)。
 
 ## 社区与支持
-
-<div align="center">
-  <img src="docs/images/qq-group-1049452906.jpg" alt="OFM技术交流[19]入群二维码（群号：1049452906）" width="300">
-  <br>
-  <b>QQ 群：1049452906（OFM技术交流[19]）</b>
-  <br>
-  扫码加入群聊，交流插件使用心得、反馈问题与分享玩法。
-</div>
 
 遇到问题请先看[安装说明](docs/install.md)与[已知边界](#已知边界)，再在仓库开 issue。安全相关问题不要开公开 issue，按[贡献指南](CONTRIBUTING.md#安全问题)的说明私下联系维护者。
 
