@@ -14,8 +14,8 @@
     },
     {
       "path": "client.js",
-      "size": 768704,
-      "sha256": "6892f01b43e2a063c38cee9937aca4542fb2f5889c8c105fbb3396aeb11fc2f2"
+      "size": 871207,
+      "sha256": "16e723935e5f9c7fea11207c1ba2340198b1af468e3c83fcd11e8ca04b4b7e03"
     },
     {
       "path": "cordis.patch.yml",
@@ -29,8 +29,8 @@
     },
     {
       "path": "index.js",
-      "size": 160862,
-      "sha256": "2baa47196fb173cd21808f08ec8d668b5e41cb2c79dd8df412b92dbc31c3b41a"
+      "size": 161483,
+      "sha256": "ef5d67605f8cb8fc6aa1c88370fb99fe399cbbd6f0cdc91a73e8814119e53e79"
     },
     {
       "path": "LICENSE",
@@ -398,14 +398,9 @@
       "sha256": "503782bc02fd334f54d4d8a44408a4e5ecdca2aa35a1aeb0938ee53843cfb433"
     },
     {
-      "path": "src/plugin-platform/dist/candidate-packages-TIZW6MMC.mjs",
+      "path": "src/plugin-platform/dist/candidate-packages-GQMTGFGK.mjs",
       "size": 89560,
-      "sha256": "48b106d1f26f3cb33b60d28869a18a9404f9963d920c31dbac7fae24a9133648"
-    },
-    {
-      "path": "src/plugin-platform/dist/chunk-5MEGDD5J.mjs",
-      "size": 34626,
-      "sha256": "5ef03f7255a9d08cfd43934f430ecaa4cd0e1e899f966af5aa1a9332acee1df0"
+      "sha256": "8ad22de0b985240bbdfb6ee2800b3ce64d1ae03ef88b41dcbfe2695b74560a72"
     },
     {
       "path": "src/plugin-platform/dist/chunk-M2J53CXY.mjs",
@@ -416,6 +411,11 @@
       "path": "src/plugin-platform/dist/chunk-OY2HUSNW.mjs",
       "size": 19489,
       "sha256": "9855f2d7f8d90fd3b80f4fe3081a32f1955bf0c455767b21d1fce99bb183ef55"
+    },
+    {
+      "path": "src/plugin-platform/dist/chunk-PCMV6UXF.mjs",
+      "size": 35506,
+      "sha256": "d7d54f1bcbaebb49004d941dbc3ead19bd0e2f8498bd27849bbf054724cf4a54"
     },
     {
       "path": "src/plugin-platform/dist/chunk-QXX5RG3P.mjs",
@@ -429,8 +429,8 @@
     },
     {
       "path": "src/plugin-platform/dist/host.mjs",
-      "size": 563464,
-      "sha256": "b0f4a574559948f8476099f8217f5a28cf317c2f4f39d9b94156371bb18caf3e"
+      "size": 563773,
+      "sha256": "ddbc7a5eb84b1d87e23161a5a731a707e4a998190ca0c31fc03ffa75068a62ca"
     },
     {
       "path": "src/plugin-platform/dist/loader.mjs",
@@ -479,8 +479,8 @@
     },
     {
       "path": "src/providers/registry.json",
-      "size": 139112,
-      "sha256": "b8ac7e8a256db368c98d99f1ccbebc1797bdb2ddb7eec928eec3d9c07b8e187d"
+      "size": 139118,
+      "sha256": "b42853ee6f4dc0d27dc0be44c426f84c844a4e61e30feb886111d7eb45994b86"
     },
     {
       "path": "src/recovery.js",
