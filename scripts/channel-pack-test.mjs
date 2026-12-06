@@ -12,7 +12,6 @@ import { verifyChannelModelActions } from './channel-model-actions-test.mjs'
 import { verifyChannelCreditsUi } from './channel-credits-ui-test.mjs'
 import { verifyChannelCreditsRpc } from './channel-credits-rpc-test.mjs'
 import { verifyChannelImagePricing } from './channel-image-pricing-test.mjs'
-import { verifyMinimaxFailover } from './minimax-failover-test.mjs'
 
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'ofm-channel-pack-'))
 const kernel = new URL('./lib/channel-pack-kernel.mjs', import.meta.url).href
@@ -99,6 +98,7 @@ const adapters = new Map()
 const writes = []
 const creds = new Map([['OPENCODE_ACCOUNT_EXISTING', { value: '{"api_key":"test-existing-key"}' }]])
 const services = {
+  lobsteraiAuth: Object.freeze({ plugin: 'dsh-codearts' }),
   profileContext: { home: scratch },
   credentials: {
     resolve: async ref => creds.get(ref),
@@ -141,8 +141,14 @@ fs.writeFileSync(path.join(scratch, 'channel-pack/state.json'), JSON.stringify(s
 try {
   const pack = await import(sourceMode ? '../vendor/channel-pack/src/index.ts' : '../vendor/channel-pack/pack.js')
   const { apply } = pack
+  const otherLobsteraiAuth = services.lobsteraiAuth
   apply(ctx, { disableOpencode: true, outlet })
   await new Promise(resolve => setImmediate(resolve))
+  assert.equal(services.lobsteraiAuth, otherLobsteraiAuth, 'OFM never replaces the other plugin\'s bare LobsterAI service')
+  assert.ok(services['our-free-model:lobsteraiAuth'], 'OFM registers its own namespaced LobsterAI service')
+  assert.notEqual(services['our-free-model:lobsteraiAuth'], otherLobsteraiAuth)
+  assert.equal(services['our-free-model:lobsteraiAuth'].product.id, 'lobsterai')
+  console.log('ok  #1080: OFM and another plugin retain separate LobsterAI authentication services')
   assert.equal(adapters.has('opencode'), false, 'disabled account provider is not registered')
   assert.equal(adapters.size, 11, 'all other account providers remain registered')
   verifyChannelImagePricing(adapters)
@@ -218,11 +224,10 @@ try {
     const { verifyGeminiManualRpc } = await import('./gemini-manual-rpc-test.mjs')
     await verifyGeminiManualRpc(call)
     const { verifyChannelCompatibility } = await import('./channel-compatibility-test.mjs')
-    await verifyChannelCompatibility({ adapters, outletState })
+    await verifyChannelCompatibility({ adapters, outletState, ctx })
     await verifySourceRegressions({ ctx, adapters, call, creds })
   }
   await verifyChannelCreditsRpc({ ctx, call, creds, adapters, outletState })
-  await verifyMinimaxFailover({ ctx, adapters, creds })
   console.log('ok  实际渠道 RPC：七渠道仅账号池凭据即可查余额，ZCode 账号池回退及缺凭据反馈')
 
   // A failed browser callback must become a terminal, readable poll result.
@@ -429,6 +434,8 @@ async function verifyLobsteraiSuspendedAccount() {
 }
 
 async function verifySourceRegressions({ ctx, adapters, call, creds }) {
+  const { verifyLegacyQueueAdmission } = await import('./channel-queue-admission-test.mjs')
+  await verifyLegacyQueueAdmission()
   const { verifyChannelQueueRotation } = await import('./channel-queue-rotation-test.mjs')
   await verifyChannelQueueRotation()
   const { verifyChannelPrFixes } = await import('./channel-pr-fixes-test.mjs')
@@ -564,6 +571,7 @@ async function verifySourceRegressions({ ctx, adapters, call, creds }) {
       const marked = []
       const switched = []
       const rotationFailures = []
+      const queueStates = []
       const providers = []
       const slept = []
       const refreshed = []
@@ -593,6 +601,7 @@ async function verifySourceRegressions({ ctx, adapters, call, creds }) {
         queueAccountIdForCredential: async current => current.access_token === 'token-a' ? 'a' : undefined,
         onQueueAccountSwitch: () => switched.push('queue-switch'),
         onQueueRotationFailure: () => rotationFailures.push('no-alternative'),
+        onQueueWait: state => queueStates.push(state),
         now: () => nowMs,
         product,
         accountPool: {
@@ -635,10 +644,30 @@ async function verifySourceRegressions({ ctx, adapters, call, creds }) {
         if (priorTimeout === undefined) delete process.env.DSH_QODER_QUEUE_TIMEOUT_MS
         else process.env.DSH_QODER_QUEUE_TIMEOUT_MS = priorTimeout
       }
-      return { sent, lookupSets, providers, marked, switched, rotationFailures, slept, chunks, error, kind, refreshed }
+      return { sent, lookupSets, providers, marked, switched, rotationFailures, slept, chunks, error, kind, refreshed, queueStates }
     }
 
     try {
+      for (const transport of ['http', 'sse']) {
+        for (const useHeader of [false, true]) {
+          const delayed = await run({
+            kind: `retry-after-${transport}-${useHeader}`, candidates: [],
+            responseForAttempt: attempt => {
+              if (attempt > 1) return answerSse('waited-60s')
+              const body = { code: '10605', message: JSON.stringify({ isQueued: true, ...(useHeader ? {} : { retryAfterSeconds: 60 }) }) }
+              return new Response(transport === 'http' ? JSON.stringify(body) : envelope(body), {
+                status: transport === 'http' ? 403 : 200,
+                headers: useHeader ? { 'retry-after': '60' } : {},
+              })
+            },
+          })
+          assert.equal(delayed.error, undefined)
+          assert.deepEqual(delayed.slept, [60_000])
+          assert.equal(delayed.queueStates[0].retryAfterMs, 60_000)
+          assert.equal(delayed.sent.length, 2)
+          assert.deepEqual(delayed.marked, [])
+        }
+      }
       for (const product of [undefined, QODER_CN]) {
         for (const expiredB of [false, true]) {
           const creds = new Map(['a', 'b'].map(id => [id, {

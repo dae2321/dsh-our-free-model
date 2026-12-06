@@ -1,7 +1,7 @@
 {
-  "version": "2.9.3",
+  "version": "3.0.0",
   "base": "../",
-  "publishedAt": "2026-12-05T06:32:22.863Z",
+  "publishedAt": "2026-12-06T04:45:59.827Z",
   "notes": "",
   "files": [
     {
@@ -16,8 +16,8 @@
     },
     {
       "path": "client.js",
-      "size": 871207,
-      "sha256": "16e723935e5f9c7fea11207c1ba2340198b1af468e3c83fcd11e8ca04b4b7e03"
+      "size": 961317,
+      "sha256": "6f5e6f487b722251faa53bea5fd3487b367ba93052f3f51e3f715eba28dc1982"
     },
     {
       "path": "cordis.patch.yml",
@@ -31,8 +31,8 @@
     },
     {
       "path": "index.js",
-      "size": 161483,
-      "sha256": "ef5d67605f8cb8fc6aa1c88370fb99fe399cbbd6f0cdc91a73e8814119e53e79"
+      "size": 162778,
+      "sha256": "dabecdc6936401def9e6af5014e1a80aaf1b94244cb266a192e15c6455e27b16"
     },
     {
       "path": "LICENSE",
@@ -52,7 +52,7 @@
     {
       "path": "package.json",
       "size": 6055,
-      "sha256": "55b18693c6a1aac4b42fca3a561ba16c6d3bc648c41e0a94c68236e2188637f2"
+      "sha256": "1912d4199ea973a0a7887282e936201d0f6b7afd5ff95a2de722da4e91e25c2a"
     },
     {
       "path": "packages/plugin-sdk/generated/all-manifests.schema.json",
@@ -131,8 +131,8 @@
     },
     {
       "path": "src/adapter.js",
-      "size": 66681,
-      "sha256": "fdb2c0b770638690e6a98c730501aad71625c16e0a6c8e95d2cb7ffb661cc27c"
+      "size": 68028,
+      "sha256": "fdb10aaa4363d13607f760f7a253fc34889cd52624897e070f095c20f54a6a8c"
     },
     {
       "path": "src/aggregate.js",
@@ -171,13 +171,13 @@
     },
     {
       "path": "src/core.js",
-      "size": 38175,
-      "sha256": "7f85feb31715e5999f1aa7bec642a2492555a80df84e41fe69171aa73621294f"
+      "size": 38221,
+      "sha256": "913560c65a3158d972ed8f11489ed510498de8d5f801936a11206e51321aaff0"
     },
     {
       "path": "src/disclaimer.js",
-      "size": 4069,
-      "sha256": "d15a828e4e0d29fbf82e3d309148bc7eee5e335abdf348727cd85be353d9f925"
+      "size": 4109,
+      "sha256": "4f5bcb9878d301a81ec4e3be89c658b76787aa327d5d9ac2c9b3f207bb4f406c"
     },
     {
       "path": "src/eac-login.js",
@@ -211,13 +211,13 @@
     },
     {
       "path": "src/extensions.js",
-      "size": 100667,
-      "sha256": "850e882ecac0cd6a6684add36eb1bb84f4d24d39a782b594a24c4b4c6da57fef"
+      "size": 101555,
+      "sha256": "27aa9a8f9f2e8b15228189ae41a57287efbc39f65c4a9330f88af0c61c2945cd"
     },
     {
       "path": "src/feed.js",
-      "size": 28013,
-      "sha256": "ff966c93f47c5c88d24dabfe4658ac22fcb5c6b824cd53b16a1002e7c1449c76"
+      "size": 30230,
+      "sha256": "9d8e6ca299606ac6093ac923ed62a0107a9227d6c05d0e3e640087c204d1faf8"
     },
     {
       "path": "src/forward.js",
@@ -231,8 +231,8 @@
     },
     {
       "path": "src/http.js",
-      "size": 36029,
-      "sha256": "d9848e0398a1d954a8d4986ca19cdf5436ce07c8ac838293b10d210ad4f6c04f"
+      "size": 36514,
+      "sha256": "4004f946e5f6c13f059f17054f2fae853d4ae79c4d9a891fc021ff8df3843696"
     },
     {
       "path": "src/kilo.js",
@@ -400,9 +400,9 @@
       "sha256": "503782bc02fd334f54d4d8a44408a4e5ecdca2aa35a1aeb0938ee53843cfb433"
     },
     {
-      "path": "src/plugin-platform/dist/candidate-packages-GQMTGFGK.mjs",
-      "size": 89560,
-      "sha256": "8ad22de0b985240bbdfb6ee2800b3ce64d1ae03ef88b41dcbfe2695b74560a72"
+      "path": "src/plugin-platform/dist/candidate-packages-AGVF7X43.mjs",
+      "size": 84387,
+      "sha256": "752b14cc7891c5fcaa4506ddb7fd197a13fbd240255d38614caca7ba264cdb2d"
     },
     {
       "path": "src/plugin-platform/dist/chunk-M2J53CXY.mjs",
@@ -415,14 +415,14 @@
       "sha256": "9855f2d7f8d90fd3b80f4fe3081a32f1955bf0c455767b21d1fce99bb183ef55"
     },
     {
-      "path": "src/plugin-platform/dist/chunk-PCMV6UXF.mjs",
-      "size": 35506,
-      "sha256": "d7d54f1bcbaebb49004d941dbc3ead19bd0e2f8498bd27849bbf054724cf4a54"
-    },
-    {
       "path": "src/plugin-platform/dist/chunk-QXX5RG3P.mjs",
       "size": 7385,
       "sha256": "88f412cddc6470137ddcb3520255c6cec0543daa7d8cb6f4000ea94c7d1a5b1a"
+    },
+    {
+      "path": "src/plugin-platform/dist/chunk-SYQNDTZ7.mjs",
+      "size": 41991,
+      "sha256": "cca3cf9fb243313fe8d40b3849a079434d364a78a3bb4ee7776568c5ea470360"
     },
     {
       "path": "src/plugin-platform/dist/chunk-UBS7ZLLK.mjs",
@@ -431,8 +431,8 @@
     },
     {
       "path": "src/plugin-platform/dist/host.mjs",
-      "size": 563773,
-      "sha256": "ddbc7a5eb84b1d87e23161a5a731a707e4a998190ca0c31fc03ffa75068a62ca"
+      "size": 570624,
+      "sha256": "0c08570d7afaf73023c942f87add150e65a6cdf6223066dfcdd815fdfc24224d"
     },
     {
       "path": "src/plugin-platform/dist/loader.mjs",
@@ -481,8 +481,8 @@
     },
     {
       "path": "src/providers/registry.json",
-      "size": 139118,
-      "sha256": "b42853ee6f4dc0d27dc0be44c426f84c844a4e61e30feb886111d7eb45994b86"
+      "size": 140090,
+      "sha256": "6c2441f7f5e85fac1d143905916ec28a22baf70710d884299d2230f3b1724f84"
     },
     {
       "path": "src/recovery.js",
@@ -651,8 +651,8 @@
     },
     {
       "path": "src/updater.js",
-      "size": 66077,
-      "sha256": "fd8a99a49c00055923656de2d9648eb7adcf6132fd7cf45f35ec0a76db7debf4"
+      "size": 66414,
+      "sha256": "b97865dcdc40975c34ed2b8a2489f38883391ee7a833e9d62a62ec20b8fe93b3"
     },
     {
       "path": "src/upstream.js",
@@ -686,8 +686,8 @@
     },
     {
       "path": "vendor/channel-pack/pack.js",
-      "size": 2660298,
-      "sha256": "f7785608fd67d470e35f03d7fd827e34eac9c22b5e2dda29e14dc20fe12c6acc"
+      "size": 2685801,
+      "sha256": "09b386b146223eb3199c820490a6eccb12f262a8d619e97fea49fd03c7012221"
     },
     {
       "path": "vendor/channel-pack/qoder-auth-wasm.wasm",
@@ -715,5 +715,5 @@
       "sha256": "ed9c5b3002fb0db10bb71f6fbf99ea53534910504eb1e7d7d7cf8af3488d62be"
     }
   ],
-  "signature": "1U+uHD8+w1DLZL+CzxBETB1ISyNQGSoBSwWY9CtCEce0yopecFMvUX1Ipq3gqklgEuxZJZ75Z1tsTZjgzGFkCQ=="
+  "signature": "xpsDXpgN0KzI8dlpCmV7TCc4Eel5+nW/on+OnFMRvtt7d0q8AJRjN4SqpshBzZI6tWT1Pjp0k6KX4hoWqk9mBA=="
 }

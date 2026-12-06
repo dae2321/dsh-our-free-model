@@ -64,6 +64,7 @@ const suites = [
   ['reload-notice', 'reload-notice-test.mjs', []],
   ['forward', 'forward-test.mjs', []],
   ['gemini-gateway', 'gemini-gateway-test.mjs', []],
+  ['gemini-adapter', 'gemini-adapter-test.mjs', []],
   ['private-file', 'private-file-permissions-test.mjs', []],
   ['subscriptions', 'subscriptions-test.mjs', []],
   ['subscription-completion', 'subscription-completion-test.mjs', []],
@@ -83,9 +84,9 @@ const suites = [
   ['turn-accounting', 'turn-accounting-test.mjs', []],
   ['chan-relay', 'chan-relay-test.mjs', []],
   ['channel-pack', 'channel-pack-test.mjs', []],
+  ['channel-pack-loader', 'channel-pack-loader-test.mjs', []],
   ['channel-pack-gate', 'channel-pack-gate-test.mjs', []],
-  // 共享网关只从 tool-call-delta 读工具名；MiniMax 曾把它只写在 block-end 上，
-  // 结果调用方收到的 tool_call 没有名字，一条工具都执行不了。
+  ['channel-queue-admission', 'channel-queue-admission-test.mjs', []],
   ['minimax-tool-name', 'minimax-tool-name-test.mjs', []],
   ['auto-checkin-tick', 'auto-checkin-tick-test.mjs', []],
   ['channel-source', 'channel-pack-test.mjs', ['--source', '--channels-only']],
@@ -168,6 +169,7 @@ const suites = [
   ['eac-login', 'eac-login-test.mjs', []],
   ['eac-runtime-metadata', 'eac-runtime-metadata-test.mjs', []],
   ['catalog-metadata', 'catalog-metadata-test.mjs', []],
+  ['eac-model-catalog', 'eac-model-catalog-test.mjs', []],
   ['kilo', 'kilo-test.mjs', []],
   ['offline', 'offline-test.mjs', []],
   // The aggregated feature set: the token savers ported from the upstream

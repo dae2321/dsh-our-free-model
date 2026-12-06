@@ -761,16 +761,19 @@ export function registerChannelPackRpc(
   zcode: ZcodeAuth,
   /**
    * Gemini（Google Cloud Code Assist 免费线）实例（本地回调 OAuth）。
+   *
+   * ⚠️ **必须排在最后一个 provider 形参位**（即 `zcode` 之后、`modelAdapters`
+   * 之前）：本仓库全部 `registerChannelPackRpc` 调用点都是**位置传参**，历史上已因
+   * 少传/插队错位复发 6 次。新 provider 一律**追加**在末尾，既有的 14 个调用点
+   * 才不用逐个补占位。
    */
   gemini: GeminiAuth,
   /**
    * MiniMax Code **国际版**实例（`minimax.io`；与中国版同协议、不同 product）。
    *
-   * ⚠️ 新 provider 一律**追加**在 provider 形参末尾（`modelAdapters` 之前）。
-   * 本仓库 `registerChannelPackRpc` 的调用点全部是**位置传参**：`src/index.ts`
-   * 与 `scripts/qoder-catalog-test.mjs` 必须同步补上这个实参；把可选实参插在
-   * `modelAdapters` 之前而不更新调用点，会让 `modelAdapters` 错位到
-   * `minimaxIntl` 槽位（历史上这类错位已复发 6 次）。
+   * ⚠️ 新 provider 一律追加在 `gemini` 之后、`modelAdapters` 之前；本仓库所有
+   * `registerChannelPackRpc` 调用点都是位置传参，漏改一处就会让 `modelAdapters`
+   * 错位到本槽位（历史上这类错位已复发 6 次）。
    */
   minimaxIntl: MinimaxAuth,
   /**
@@ -1917,10 +1920,7 @@ if (provider === LOBSTERAI.id) {
               // MiniMax **有** refresh 端点（`/oauth2/token` 的 refresh_token 授权），
               // 这里是真续期。⚠️ 必须传 pool + entry.id —— 续期后要把新的
               // `expiresAt` 写回账号池，否则 UI 一直显示「已过期」。
-              // 两站共用一个分支：`auth` 由 `entry.provider` 决定。
-              await requireMinimaxFamily(entry.provider).auth.refreshAccountCredential(
-                entry.credentialRef, pool, entry.id,
-              )
+              await requireMinimaxFamily(entry.provider).auth.refreshAccountCredential(entry.credentialRef, pool, entry.id)
               break
             case ZCODE.id:
               /**
@@ -2395,19 +2395,6 @@ if (provider === LOBSTERAI.id) {
       // 各渠道显式分派协议，未知或退役渠道不调用任何默认端点。
       case 'credits.status': {
         const req = payload as RpcCreditsStatusRequest
-        // Qoder 中国版：官方已下线每日签到（2026-12-03 实测，活动接口只回一条
-        // 订阅推广用的 `VIEW_DETAILS`，没有任何 `CLAIM_BENEFIT`）。故不再查询、
-        // 不再领取 —— 状态如实返回 null，与 Cline / Raccoon 同款「本渠道没有
-        // 签到」的口径（`isUnsupportedCheckin` 会把领取侧的文案计为跳过）。
-        if (req.provider === QODER_CN.id) {
-          const accounts = await pool.listAccounts(req.provider)
-          return {
-            ok: true,
-            value: {
-              accounts: accounts.map((entry) => ({ accountId: entry.id, nickname: entry.nickname, status: null })),
-            } satisfies RpcCreditsStatusResponse,
-          }
-        }
         if (req.provider === LOBSTERAI.id) {
           // LobsterAI 没有独立的「签到状态」端点：活动状态要经
 
@@ -2463,9 +2450,6 @@ if (provider === LOBSTERAI.id) {
           // 故走共享 helper 真查（`fetchMinimaxSigninStatus` 失败时返回 null，
           // 由 helper 逐账号 try/catch 兜住，单账号失败不中断整体）。
           //
-          // ⚠️ 国内站与国际站共用本分支：状态端点路径相同，主机与 `timezone_id`
-          // 之外的差异全部由 `product` 承担（见 `requireMinimaxFamily`）。
-          //
           // ⚠️ **判据是 `is_today && status===3`**（见 `minimaxPanelToCheckinStatus`），
           // 不是「没有 Claimable」。`active` 恒 true（拿到响应即 true）。
           const minimaxStatusAccounts = await pool.listAccounts(req.provider)
@@ -2485,14 +2469,6 @@ if (provider === LOBSTERAI.id) {
       case 'credits.claimAll': {
         const req = payload as RpcCreditsClaimAllRequest
         const accounts = await pool.listAccounts(req.provider)
-        // 官方已取消 Qoder 中国版每日签到：连活动列表都不查，直接如实报「不支持」。
-        // ⚠️ 必须放在 `isQoderFamily` 之前 —— 否则国际版分支会把中国版一起带走。
-        if (req.provider === QODER_CN.id) {
-          return {
-            ok: false,
-            error: { code: 'bad-request', message: 'Qoder 中国版不支持每日签到（官方已下线该活动）' },
-          }
-        }
         if (isQoderFamily(req.provider)) {
           const { product } = requireQoderFamily(req.provider)
           // Qoder 的领取流程**自带活动列表查询**（loadCampaigns → 逐个 claim），
@@ -2625,8 +2601,6 @@ if (provider === LOBSTERAI.id) {
           // 第二道防线 —— 若某天服务端对已领账号也回 `claim_result: 1`，
           // 预检能靠 `todayCheckedIn` 先挡住，避免把「今天已领」报成「+积分」。
           // 反之传 false 会让已签到账号走到 claim 请求（多发一次 POST）。
-          //
-          // 国内站与国际站共用本分支，站点差异由 `product` 承担。
           const value = await collectClaimResults<MinimaxCredential, MinimaxProduct>(
             accounts, requireMinimaxFamily(req.provider).product, {
               resolve: (ref) => ctx.credentials.resolve(ref),
@@ -2854,8 +2828,6 @@ if (provider === LOBSTERAI.id) {
           // ⚠️ 查不到时（null）由 helper 统一补「余额查询失败」文案，卡片显示
           // 原因而非 0 —— 这与「余额为 0」是**两回事**，不能混为一谈
           //（本机实测 `total_count: 0` 且 `details` 缺失正是「真的为 0」）。
-          //
-          // 国内站与国际站共用本分支，站点差异由 `product` 承担。
           const values = await collectCreditBalances<MinimaxCredential, MinimaxProduct>(
             accounts, requireMinimaxFamily(req.provider).product, {
               resolve: (ref) => ctx.credentials.resolve(ref),
@@ -3271,11 +3243,6 @@ if (provider === LOBSTERAI.id) {
             if (!known.has(id)) catalog.push({ id, name: id })
           }
         }
-        // Qoder 的目录来源由适配器自己决定：实时签名目录（官方
-        // `/algo/api/v2/model/list`，WASM `prepareRequest(..., 'auth')`）
-        // 成功时报告 `source:'live'` + 拉取时刻；拉取未完成/失败时沿用
-        // 静态快照口径。`catalogSource` 是适配器实例（可能被失效模型
-        // 剔除 Proxy 包装，未拦截的属性会透传），故可直接读它。
         const catalogInfo = (catalogSource as {
           catalogInfo?: () => NonNullable<RpcModelListResponse['catalog']>
         } | undefined)?.catalogInfo
