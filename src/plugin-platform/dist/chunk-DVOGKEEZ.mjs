@@ -7,6 +7,7 @@ import { normalizeManifestV3, parseLegacyManifest, assessManifestAdmission } fro
 import fs from "node:fs";
 import path from "node:path";
 import { createHash, createPublicKey, verify } from "node:crypto";
+import { stableStringify } from "../../canonical-json.js";
 var ID = /^[a-z][a-z0-9-]{1,47}$/;
 var VERSION = /^\d+\.\d+\.\d+(?:-[\w.]+)?$/;
 var HASH = /^[a-f0-9]{64}$/;
@@ -19,11 +20,6 @@ var need = (value, code) => {
   if (!value) fail(code);
 };
 var sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
-function stableStringify(value) {
-  if (Array.isArray(value)) return `[${value.map((row) => stableStringify(row ?? null)).join(",")}]`;
-  if (value !== null && typeof value === "object") return `{${Object.keys(value).filter((key) => value[key] !== void 0).sort().map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(",")}}`;
-  return JSON.stringify(value ?? null);
-}
 var objectHash = (value) => sha256(stableStringify(value));
 var exact = (value, keys, code = "INVALID_SOURCE_CONFIG") => {
   need(value && Object.getPrototypeOf(value) === Object.prototype && Object.keys(value).every((key) => keys.includes(key)), code);
@@ -325,7 +321,7 @@ async function openResponse(target, { method, headers, body, network, environmen
       });
       responseHeaders = await new Promise((resolve, reject) => {
         session.once("error", reject);
-        outgoing = session.request({ ...headers, ":method": method, ":path": `${target.pathname}${target.search}`, ":authority": target.host, "accept-encoding": "identity" });
+        outgoing = session.request({ ...headers, ":method": method, ":path": `${target.pathname}${target.search}`, ":authority": target.host, "accept-encoding": headers["accept-encoding"] ?? "identity" });
         outgoing.once("response", resolve);
         outgoing.once("error", reject);
         outgoing.once("close", () => reject(new Error("HTTP2_CLOSED_BEFORE_HEADERS")));
@@ -342,7 +338,7 @@ async function openResponse(target, { method, headers, body, network, environmen
       agent = new http.Agent({ keepAlive: false });
       agent.createConnection = () => socket;
       incoming = await new Promise((resolve, reject) => {
-        outgoing = http.request({ method, path: `${target.pathname}${target.search}`, headers: { ...headers, host: target.host, "accept-encoding": "identity" }, agent });
+        outgoing = http.request({ method, path: `${target.pathname}${target.search}`, headers: { ...headers, host: target.host, "accept-encoding": headers["accept-encoding"] ?? "identity" }, agent });
         outgoing.once("response", resolve);
         outgoing.once("error", reject);
         if (signal.aborted) {
@@ -398,7 +394,7 @@ function authorize(value, mirror, source) {
   need(mirror.allowedUrls.some((prefix) => url.origin === prefix.origin && url.protocol === prefix.protocol && url.host === prefix.host && (url.pathname === prefix.pathname || prefix.pathname.endsWith("/") && url.pathname.startsWith(prefix.pathname))), "SOURCE_URL_DENIED");
   return url;
 }
-async function readBytes(value, { source, mirror, signal, timeoutMs, maximum, network, environment, maxRedirects = 4 }) {
+async function readBytes(value, { source, mirror, signal, timeoutMs, maximum, network, environment, maxRedirects = 4, acceptEncoding = "identity" }) {
   need(Number.isSafeInteger(maximum) && maximum >= 0, "INVALID_BYTE_LIMIT");
   const controller = new AbortController(), abort = () => controller.abort();
   if (signal?.aborted) fail("CANCELLED");
@@ -426,7 +422,7 @@ async function readBytes(value, { source, mirror, signal, timeoutMs, maximum, ne
         }
         return { bytes: Buffer.concat(chunks2), redirects, finalUrl: url.href };
       }
-      response = await openResponse(url, { method: "GET", headers: { accept: "*/*" }, body: void 0, network: validateNetwork(structuredClone(network)), environment, signal: active });
+      response = await openResponse(url, { method: "GET", headers: { accept: "*/*", ...acceptEncoding === "identity" ? {} : { "accept-encoding": acceptEncoding } }, body: void 0, network: validateNetwork(structuredClone(network)), environment, signal: active });
       if ([301, 302, 303, 307, 308].includes(response.status)) {
         need(redirects < maxRedirects, "SOURCE_REDIRECT_LIMIT");
         need(typeof response.headers.location === "string", "INVALID_SOURCE_REDIRECT");
@@ -696,18 +692,14 @@ function verifyArtifact(directory, { expectedDigest } = {}) {
 var artifactVerifierBinding = () => ({ ...verifyConsumer(), sdk: api.sdkBinding() });
 
 // src/plugin-platform/sources/config.mjs
+import { OFFICIAL_REGISTRY_BASES } from "../../registry-locators.js";
 var OFFICIAL_AUTHORITY = "ofm-official";
 var OFFICIAL_PUBLIC_KEY = "MCowBQYDK2VwAyEA7jxuBMdejAlGd9EnkxEpqKpAnxT8vr3sdVBFHxssy/U=";
 function officialTrust() {
   return { authorities: [{ id: OFFICIAL_AUTHORITY, keys: [{ id: "registry-ed25519-1", spki: OFFICIAL_PUBLIC_KEY }] }] };
 }
 function officialSources() {
-  const bases = [
-    "https://raw.githubusercontent.com/Ebony-Vinyl/ofm-extensions/main/",
-    "https://cdn.jsdelivr.net/gh/Ebony-Vinyl/ofm-extensions@main/",
-    "https://gcore.jsdelivr.net/gh/Ebony-Vinyl/ofm-extensions@main/",
-    "https://gh-proxy.com/https://raw.githubusercontent.com/Ebony-Vinyl/ofm-extensions/main/"
-  ];
+  const bases = OFFICIAL_REGISTRY_BASES;
   const mirror = (base, index, name, indexName, artifactBase = base) => ({
     id: `mirror-${name}-${index}`,
     indexUrl: `${base}${indexName}.json`,
@@ -807,12 +799,12 @@ export {
   waitFor,
   validateNetwork,
   openResponse,
+  stableStringify,
   ID,
   HASH,
   fail as fail2,
   need,
   sha256,
-  stableStringify,
   objectHash,
   exact,
   json,

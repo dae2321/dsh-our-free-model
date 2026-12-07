@@ -1,3 +1,4 @@
+// GENERATED from client/parts.json; edit client/src/ and run node scripts/build-client.mjs.
 /**
  * Our Free Model — browser half.
  *
@@ -14,7 +15,7 @@
  * rather than a typed Remote binding, because those routes are served by the same
  * host process on every kernel line this plugin targets.
  *
- * Hand-written ModuleLoader bundle: no build step, no dependency beyond the
+ * Generated ModuleLoader bundle: no runtime dependency beyond the
  * `react` the shell already provides. All colour comes from theme variables so
  * the page survives a scheme switch.
  */
@@ -77,8 +78,6 @@ window.__ModuleLoader__.load({
         'tag.longOutputTitle': '单次最长输出 ≥ 64K：适合整文件重写与长文生成。',
         'tag.thinkingLevels': '多档思考',
         'tag.thinkingLevelsTitle': '声明了 4 档以上思考强度，可以在延迟与深度之间按请求切换。',
-        'tag.fast': '快',
-        'tag.fastTitle': '实测首字与吞吐明显优于同类。',
         'tag.eac': 'EAC',
         'tag.eacTitle': '走 EAC 协付车道。',
         'tag.capabilities': '擅长',
@@ -547,6 +546,7 @@ window.__ModuleLoader__.load({
         'ext.tabSecurity': '安全',
         'ext.install': '安装',
         'ext.installing': '安装中…',
+        'ext.installingFor': '安装中… {n} 秒',
         'ext.installed': '已安装',
         'ext.update': '更新',
         'ext.updateAvailable': '有更新',
@@ -589,6 +589,8 @@ window.__ModuleLoader__.load({
         'ext.updateCount': '{n} 个可更新',
         'ext.modelCount': '模型 {n}',
         'ext.requiresHost': '需宿主 ≥ {v}',
+        'ext.nativeInstallPending': '原生包安装通道启动中，本页会自动刷新',
+        'ext.nativeStoreUnavailable': '原生安装库不可用（{code}）',
         'ext.selfTest': '自检',
         'ext.selfTestOk': '自检通过',
         'ext.selfTestFail': '自检失败',
@@ -1210,8 +1212,6 @@ window.__ModuleLoader__.load({
         'tag.longOutputTitle': 'A per-call output ceiling of 64K or more: suits whole-file rewrites and long-form generation.',
         'tag.thinkingLevels': 'Multi-level thinking',
         'tag.thinkingLevelsTitle': 'Declares four or more thinking levels, so a request can trade latency for depth.',
-        'tag.fast': 'Fast',
-        'tag.fastTitle': 'Measured time-to-first-token and throughput are clearly better than its peers.',
         'tag.eac': 'EAC',
         'tag.eacTitle': 'Served through the EAC co-paid lane.',
         'tag.capabilities': 'Good at',
@@ -1679,6 +1679,7 @@ window.__ModuleLoader__.load({
         'ext.tabSecurity': 'Safety',
         'ext.install': 'Install',
         'ext.installing': 'Installing…',
+        'ext.installingFor': 'Installing… {n}s',
         'ext.installed': 'Installed',
         'ext.update': 'Update',
         'ext.updateAvailable': 'Update ready',
@@ -1721,6 +1722,8 @@ window.__ModuleLoader__.load({
         'ext.updateCount': '{n} update(s) ready',
         'ext.modelCount': '{n} models',
         'ext.requiresHost': 'needs host ≥ {v}',
+        'ext.nativeInstallPending': 'The native install store is still starting — this page refreshes on its own',
+        'ext.nativeStoreUnavailable': 'Native install store unavailable ({code})',
         'ext.selfTest': 'Self-test',
         'ext.selfTestOk': 'Self-test passed',
         'ext.selfTestFail': 'Self-test failed',
@@ -2809,6 +2812,7 @@ window.__ModuleLoader__.load({
         'ext.tabSecurity': 'Безопасность',
         'ext.install': 'Установить',
         'ext.installing': 'Установка…',
+        'ext.installingFor': 'Установка… {n} с',
         'ext.installed': 'Установлено',
         'ext.update': 'Обновить',
         'ext.updateAvailable': 'Доступно обновление',
@@ -2851,6 +2855,8 @@ window.__ModuleLoader__.load({
         'ext.updateCount': '{n} обновлений готово',
         'ext.modelCount': '{n} моделей',
         'ext.requiresHost': 'требуется хост ≥ {v}',
+        'ext.nativeInstallPending': 'Хранилище нативных установок запускается — страница обновится сама',
+        'ext.nativeStoreUnavailable': 'Хранилище нативных установок недоступно ({code})',
         'ext.selfTest': 'Самопроверка',
         'ext.selfTestOk': 'Самопроверка пройдена',
         'ext.selfTestFail': 'Самопроверка не пройдена',
@@ -6730,6 +6736,36 @@ window.__ModuleLoader__.load({
     // saturation, so the panel and the server can never disagree about the
     // color. The panel renders nothing at all when the host has no lane or the
     // gateway is dark — a gauge that lies would be worse than no gauge.
+    function createPoolController({ readPool, publish, setInterval, clearInterval }) {
+      let started = false
+      let disposed = false
+      let timer
+      const load = async () => {
+        if (disposed) return
+        let snapshot
+        try {
+          const data = await readPool()
+          snapshot = { pool: data?.pool != null ? data : null, poolError: '' }
+        } catch (error) {
+          const code = /\(([^)]+)\)\s*$/.exec(String(error?.message ?? ''))?.[1] ?? ''
+          snapshot = { pool: null, poolError: code }
+        }
+        if (!disposed) publish(snapshot)
+      }
+      return {
+        start() {
+          if (started || disposed) return
+          started = true
+          void load()
+          if (!disposed) timer = setInterval(load, 30_000)
+        },
+        dispose() {
+          if (disposed) return
+          disposed = true
+          if (timer !== undefined) clearInterval(timer)
+        },
+      }
+    }
     const POOL_REPO_URL = 'https://github.com/Ebony-Vinyl/dsh-our-free-model'
     const FISH_PATH = 'M1 7c2.5-3.5 7-5 11-3.2L18.5 1v12L12 10.2C8 12 3.5 10.5 1 7zm16.4 0l5.1-3.4v6.8L17.4 7zM8.4 5.6a1 1 0 11-2 0 1 1 0 012 0z'
 
@@ -6784,26 +6820,13 @@ window.__ModuleLoader__.load({
       const [pool, setPool] = useState(undefined)
       const [poolError, setPoolError] = useState('')
       useEffect(() => {
-        let alive = true
-        // The gateway can be slow under exactly the load this panel reports;
-        // the 8s api() default would abort while the backend is still waiting.
-        const load = () => api('/pool', { timeout: 25_000 })
-          .then(data => {
-            if (!alive) return
-            setPool(data?.pool != null ? data : null)
-            setPoolError('')
-          })
-          .catch(error => {
-            if (!alive) return
-            setPool(null)
-            // The backend tags the failure with a fixed reason code; map it to
-            // readable text instead of hiding the panel in silence.
-            const code = /\(([^)]+)\)\s*$/.exec(String(error?.message ?? ''))?.[1] ?? ''
-            setPoolError(code)
-          })
-        load()
-        const timer = setInterval(load, 30_000)
-        return () => { alive = false; clearInterval(timer) }
+        const controller = createPoolController({
+          readPool: () => api('/pool', { timeout: 25_000 }),
+          publish: snapshot => { setPool(snapshot.pool); setPoolError(snapshot.poolError) },
+          setInterval, clearInterval,
+        })
+        controller.start()
+        return () => controller.dispose()
       }, [])
       return { pool, poolError }
     }
@@ -12080,9 +12103,95 @@ window.__ModuleLoader__.load({
     }
 
     /** The extension marketplace: discover, installed, and the safety contract. */
+    function createMarketRequestOwner({ fetch: fetchMarket, clock = Date.now } = {}) {
+      let disposed = false
+      let sequence = 0
+      let generation = 0
+      let pendingGet = null
+      const isActive = () => !disposed
+      const beginGet = () => {
+        const token = Object.freeze({ sequence: ++sequence, generation, startedAt: clock() })
+        pendingGet = token
+        return { token, isCurrent: () => !disposed && token.sequence === sequence && token.generation === generation }
+      }
+      const beginMutation = () => {
+        const interruptedGet = pendingGet !== null
+        generation += 1
+        pendingGet = null
+        let finished = false
+        return {
+          token: Object.freeze({ generation, startedAt: clock() }),
+          isCurrent: isActive,
+          finish() {
+            if (finished || disposed) return false
+            finished = true
+            const reconcile = interruptedGet || pendingGet !== null
+            generation += 1
+            pendingGet = null
+            return reconcile
+          },
+        }
+      }
+      return {
+        isActive, beginGet, beginMutation,
+        get() {
+          const request = beginGet()
+          let promise
+          try { promise = Promise.resolve(fetchMarket()) } catch (error) { promise = Promise.reject(error) }
+          return {
+            ...request,
+            promise: promise.finally(() => { if (pendingGet === request.token) pendingGet = null }),
+          }
+        },
+        dispose() { disposed = true; pendingGet = null },
+      }
+    }
+
+    function applyMarketMutation(current, path, body, payload, refresh = true) {
+      const next = refresh ? { ...current, ...payload, status: 'ready' } : current
+      let id
+      let patch
+      if (path === '/extensions/install' && payload?.record !== undefined) {
+        id = payload.record.id
+        patch = {
+          installed: true, installedVersion: payload.record.version, updateAvailable: false,
+          enabled: payload.record.enabled === true, state: payload.record.state,
+        }
+      } else if (path === '/extensions/uninstall' && typeof body?.id === 'string') {
+        id = body.id
+        patch = { installed: false, enabled: false, updateAvailable: false, state: 'stopped' }
+      } else if (path === '/extensions/toggle' && payload?.record !== undefined) {
+        id = payload.record.id
+        patch = { enabled: payload.record.enabled === true, state: payload.record.state }
+      }
+      /* A native row's card is built from the store roster, not from the VM
+         install lock this patch writes. Without the roster update a card keeps
+         offering 安装 after install, and keeps reading 已安装 after uninstall,
+         until the next full read lands. */
+      let updated = next
+      if (payload?.nativeInstall === true && payload?.record !== undefined) {
+        const packages = next.native?.available === true ? (next.native.packages ?? []) : []
+        const row = { id: payload.record.id, version: payload.record.version, enabled: payload.record.enabled === true }
+        updated = { ...next, native: { ...next.native, available: true, packages: packages.some(item => item.id === row.id)
+          ? packages.map(item => item.id === row.id ? row : item)
+          : [...packages, row] } }
+      } else if (payload?.nativeUninstall === true && typeof id === 'string' && next.native?.available === true) {
+        updated = { ...next, native: { ...next.native, packages: (next.native.packages ?? []).filter(row => row.id !== id) } }
+      } else if (payload?.nativeToggle === true && payload?.record !== undefined && next.native?.available === true) {
+        updated = { ...next, native: { ...next.native, packages: (next.native.packages ?? []).map(row => row.id === payload.record.id ? { ...row, enabled: payload.record.enabled === true } : row) } }
+      }
+      if (patch === undefined || updated.registry === null || updated.registry === undefined) return updated
+      return {
+        ...updated,
+        registry: { ...updated.registry, plugins: updated.registry.plugins.map(row => row.id === id ? { ...row, ...patch } : row) },
+      }
+    }
     function ExtensionsPage({ t, onChanged }) {
       const [state, setState] = useState({ status: 'loading' })
       const [busyId, setBusyId] = useState('')
+      /* 安装是一次下载：只转圈的按钮说不清是在干活还是卡住了，所以把已经等了
+         多久说出来。只有真的有操作在跑时才起这个每秒一次的计时。 */
+      const [busySeconds, setBusySeconds] = useState(0)
       const [detail, setDetail] = useState(undefined)
       const [tab, setTab] = useState('discover')
       const [query, setQuery] = useState('')
@@ -12100,15 +12209,50 @@ window.__ModuleLoader__.load({
       const [updateProgress, setUpdateProgress] = useState(null)
       const [selfTests, setSelfTests] = useState({})
       const searchRef = useRef(null)
-      const load = useCallback(() => {
+      const requestOwner = useRef(null)
+      const load = useCallback(({ silent = false } = {}) => {
+        const owner = requestOwner.current
+        if (owner === null || !owner.isActive()) return
+        const request = owner.get()
         /* Re-reads keep the previous payload so a refresh (or the read after an
-           install) does not blank the page out mid-flight. */
-        setState(current => ({ ...current, status: 'loading' }))
-        api('/extensions', { timeout: 20_000 })
-          .then(payload => setState({ status: 'ready', ...payload }))
-          .catch(error => setState(current => ({ ...current, status: 'error', error: String(error?.message ?? error) })))
+           install) does not blank the page out mid-flight. A poll does not even
+           mark the page busy: it re-reads behind a store that is still opening,
+           and the shelf already on screen stays there. */
+        if (!silent) setState(current => ({ ...current, status: 'loading' }))
+        return request.promise
+          .then(payload => {
+            if (request.isCurrent()) setState(current => request.isCurrent() ? { status: 'ready', ...payload } : current)
+          })
+          .catch(error => {
+            if (request.isCurrent()) setState(current => request.isCurrent() ? { ...current, status: 'error', error: String(error?.message ?? error) } : current)
+          })
       }, [])
-      useEffect(() => { load() }, [load])
+      useEffect(() => {
+        const owner = createMarketRequestOwner({ fetch: () => api('/extensions', { timeout: 20_000 }) })
+        requestOwner.current = owner
+        void load()
+        return () => { owner.dispose(); if (requestOwner.current === owner) requestOwner.current = null }
+      }, [load])
+      /* The store builds its built-ins on first boot, and `/extensions` answers
+         `native.starting` while that runs. A page that only re-read on a manual
+         click sat on "启动中，请稍后刷新" forever — the shelf never told it to
+         look again. Poll while the store says it is starting, quietly, and stop
+         the moment it answers.
+         The window is three minutes, not one: a cold boot was measured at 33s
+         on the reporting machine and a slower one pays more, and giving up at
+         60s is exactly how the page came to sit on "启动中" until a reload. */
+      const nativePoll = useRef(0)
+      useEffect(() => {
+        if (state.native?.starting !== true) { nativePoll.current = 0; return }
+        if (nativePoll.current >= 90) return
+        const timer = setTimeout(() => {
+          nativePoll.current += 1
+          void load({ silent: true })
+        }, 2_000)
+        return () => clearTimeout(timer)
+        /* `state` identity is the re-run trigger: a silent read replaces the
+           object, so the next poll is scheduled only after this one landed. */
+      }, [state, load])
       /* `/` focuses the search box — the marketplace's first gesture is search,
          and the pointer should not be required for it. */
       useEffect(() => {
@@ -12128,42 +12272,62 @@ window.__ModuleLoader__.load({
       /* A mutation's response refreshes `installed`, but each registry row also
          carries its own installed/update/enabled copy — left alone, a card keeps
          its stale "update ready" tag (or stays on Install) until a full reload. */
-      const patchRegistryRow = (id, patch) => setState(current => {
-        const registry = current.registry
-        if (registry === null || registry === undefined) return current
-        return { ...current, registry: { ...registry, plugins: registry.plugins.map(row => row.id === id ? { ...row, ...patch } : row) } }
-      })
       const act = async (path, body, refresh = true) => {
+        const owner = requestOwner.current
+        if (owner === null || !owner.isActive()) return
+        const mutation = owner.beginMutation()
         setBusyId(body?.id ?? path)
         try {
           const payload = await post(path, body, 120_000)
-          if (refresh) setState(current => ({ ...current, ...payload, status: 'ready' }))
-          else load()
-          if (path === '/extensions/install' && payload?.record !== undefined) {
-            patchRegistryRow(payload.record.id, {
-              installed: true, installedVersion: payload.record.version, updateAvailable: false,
-              enabled: payload.record.enabled === true, state: payload.record.state,
-            })
-          } else if (path === '/extensions/uninstall' && typeof body?.id === 'string') {
-            patchRegistryRow(body.id, { installed: false, enabled: false, updateAvailable: false, state: 'stopped' })
-          } else if (path === '/extensions/toggle' && payload?.record !== undefined) {
-            patchRegistryRow(payload.record.id, { enabled: payload.record.enabled === true, state: payload.record.state })
-          }
+          if (!mutation.isCurrent()) return payload
+          const reconcile = mutation.finish()
+          setState(current => mutation.isCurrent() ? applyMarketMutation(current, path, body, payload, refresh) : current)
+          if (!refresh || reconcile) void load()
           /* The nav badge and the free-page roster read the summary — refresh it
              so an install/uninstall is reflected everywhere, not just here. */
           onChanged?.()
           return payload
         } catch (error) {
-          showToast({ title: t('ext.failed'), body: String(error?.message ?? error), tone: 'warn' })
+          if (mutation.isCurrent()) {
+            if (mutation.finish()) void load()
+            showToast({ title: t('ext.failed'), body: String(error?.message ?? error), tone: 'warn' })
+          }
           throw error
-        } finally { setBusyId('') }
+        } finally { if (mutation.isCurrent()) setBusyId('') }
       }
+      /* A write that is allowed to take a minute has to say so; the install
+         label reads the elapsed seconds this counter publishes. */
+      useEffect(() => {
+        if (busyId === '') { setBusySeconds(0); return }
+        const started = Date.now()
+        const timer = setInterval(() => setBusySeconds(Math.floor((Date.now() - started) / 1_000)), 1_000)
+        return () => clearInterval(timer)
+      }, [busyId])
       const installFromDetail = async id => {
-        try { await act('/extensions/install', { id }); setDetail(undefined) } catch { /* the toast already said why */ }
+        const owner = requestOwner.current
+        try { await act('/extensions/install', { id }); if (owner?.isActive()) setDetail(undefined) } catch { /* the toast already said why */ }
       }
       const installed = state.installed ?? []
       const registry = state.registry
       const registryById = new Map((registry?.plugins ?? []).map(plugin => [plugin.id, plugin]))
+      /* The native installation store's roster, as `/extensions` reports it.
+         `undefined` when the server did not send one (older host, or a failed
+         read) — never default it to an empty list, or a mounted store would look
+         like an unmounted one and every native card would grey out. */
+      const nativeStore = state.native
+      /* A native install lands in the store, not the VM lock, so the Installed
+         tab — which reads that lock — never listed one. Merge the store's roster
+         in: a package the user just installed has to appear where they look for
+         it. The registry row supplies the display fields the lock would have
+         carried; the store supplies the version and enabled bit it owns. */
+      const nativeInstalledRows = nativeStore?.available === true
+        ? (nativeStore.packages ?? []).filter(row => !installed.some(record => record.id === row.id)).map(row => ({
+          ...(registryById.get(row.id) ?? { id: row.id, name: row.id, description: '' }),
+          id: row.id, version: row.version, enabled: row.enabled === true,
+          installedAt: '', nativeOwned: true,
+        }))
+        : []
+      const installedWithNative = [...installed, ...nativeInstalledRows]
       const needle = query.trim().toLowerCase()
       const discover = (registry?.plugins ?? []).filter(plugin => {
         if (typeFilter !== 'all' && plugin.type !== typeFilter) return false
@@ -12179,8 +12343,8 @@ window.__ModuleLoader__.load({
       const channelCount = indexRows.filter(plugin => plugin.type === 'channel').length
       /* magpie's Installed tab: what is outdated floats to the top with a count
          and an "update all" beside it, so a stale shelf never hides. */
-      const updates = installed.filter(record => registryById.get(record.id)?.updateAvailable === true)
-      const installedSorted = [...installed].sort((a, b) => {
+      const updates = installedWithNative.filter(record => registryById.get(record.id)?.updateAvailable === true)
+      const installedSorted = [...installedWithNative].sort((a, b) => {
         const ua = registryById.get(a.id)?.updateAvailable === true ? 0 : 1
         const ub = registryById.get(b.id)?.updateAvailable === true ? 0 : 1
         if (ua !== ub) return ua - ub
@@ -12204,28 +12368,41 @@ window.__ModuleLoader__.load({
 
       const updateAll = async () => {
         if (updatingAll === true || updates.length === 0) return
+        const owner = requestOwner.current
+        if (owner === null || !owner.isActive()) return
         setUpdatingAll(true)
         setUpdateProgress({ done: 0, total: updates.length })
         try {
           let done = 0
           for (const record of updates) {
+            if (!owner.isActive()) return
             try { await act('/extensions/install', { id: record.id }) } catch { /* one refusal must not strand the rest */ }
+            if (!owner.isActive()) return
             done += 1
             setUpdateProgress({ done, total: updates.length })
           }
-        } finally { setUpdatingAll(false); setUpdateProgress(null) }
+        } finally { if (owner.isActive()) { setUpdatingAll(false); setUpdateProgress(null) } }
       }
       /* 自动更新开关：写回 /settings 的持久位；页面值以响应的 settings 为准。 */
       const toggleAutoUpdate = async () => {
         if (autoUpdateBusy === true) return
+        const owner = requestOwner.current
+        if (owner === null || !owner.isActive()) return
+        const mutation = owner.beginMutation()
         setAutoUpdateBusy(true)
         try {
           const next = state.autoUpdate !== true
           await post('/settings', { autoUpdateExtensions: next }, 15_000)
-          setState(current => ({ ...current, autoUpdate: next }))
+          if (!mutation.isCurrent()) return
+          const reconcile = mutation.finish()
+          setState(current => mutation.isCurrent() ? { ...current, autoUpdate: next } : current)
+          if (reconcile) void load()
         } catch (error) {
-          showToast({ title: t('ext.failed'), body: String(error?.message ?? error), tone: 'warn' })
-        } finally { setAutoUpdateBusy(false) }
+          if (mutation.isCurrent()) {
+            if (mutation.finish()) void load()
+            showToast({ title: t('ext.failed'), body: String(error?.message ?? error), tone: 'warn' })
+          }
+        } finally { if (mutation.isCurrent()) setAutoUpdateBusy(false) }
       }
       /* 迁移助手：导出已安装清单（id、版本、启停、配置；密钥永不导出）。 */
       const exportShelf = () => {
@@ -12246,41 +12423,60 @@ window.__ModuleLoader__.load({
       }
       /* 迁移助手：按清单逐个重装并恢复配置与启停；一个失败不拖累其余。 */
       const importShelf = async file => {
+        const owner = requestOwner.current
+        if (owner === null || !owner.isActive()) return
         let shelf
         try { shelf = JSON.parse(await file.text()) } catch { shelf = null }
+        if (!owner.isActive()) return
         const entries = shelf !== null && typeof shelf === 'object' && Array.isArray(shelf?.plugins)
           ? shelf.plugins.filter(row => row !== null && typeof row === 'object' && typeof row.id === 'string')
           : []
         if (entries.length === 0) { showToast({ title: t('ext.importInvalid'), tone: 'warn' }); return }
+        const mutation = owner.beginMutation()
         let restored = 0
         let failed = 0
         for (const entry of entries) {
           try {
             await post('/extensions/install', { id: entry.id }, 120_000)
+            if (!mutation.isCurrent()) return
             if (entry.config !== null && typeof entry.config === 'object' && !Array.isArray(entry.config)) {
               await post('/extensions/config', { id: entry.id, values: entry.config }, 30_000)
+              if (!mutation.isCurrent()) return
             }
             if (entry.enabled === true) await post('/extensions/toggle', { id: entry.id, enabled: true }, 60_000)
+            if (!mutation.isCurrent()) return
             restored += 1
           } catch { failed += 1 }
+          if (!mutation.isCurrent()) return
         }
-        await load()
+        mutation.finish()
+        void load()
         showToast({ title: t('ext.importDone').replace('{ok}', String(restored)).replace('{fail}', failed > 0 ? t('ext.importFail').replace('{n}', String(failed)) : ''), tone: failed > 0 ? 'warn' : undefined, holdMs: 8000 })
       }
 
       /* The manifest's optional selfTest(ctx), run from the card. The verdict is
          data, not a toast: a failed hook paints ✗ + its reason on the card. */
       const runSelfTest = async id => {
+        const owner = requestOwner.current
+        if (owner === null || !owner.isActive()) return
+        const mutation = owner.beginMutation()
         setSelfTests(current => ({ ...current, [id]: { busy: true } }))
         try {
           const verdict = await post('/extensions/self-test', { id }, 20_000)
-          setSelfTests(current => ({ ...current, [id]: { ok: verdict?.ok === true, message: verdict?.message ?? '' } }))
+          if (mutation.isCurrent()) setSelfTests(current => ({ ...current, [id]: { ok: verdict?.ok === true, message: verdict?.message ?? '' } }))
         } catch (error) {
-          setSelfTests(current => ({ ...current, [id]: { ok: false, message: String(error?.message ?? error) } }))
-        }
+          if (mutation.isCurrent()) setSelfTests(current => ({ ...current, [id]: { ok: false, message: String(error?.message ?? error) } }))
+        } finally { if (mutation.isCurrent() && mutation.finish()) void load() }
       }
       const cardFor = (plugin, index = 0, filterable = false) => {
-        const record = installed.find(row => row.id === plugin.id)
+        /* A native row's installed state lives in the store roster, not the VM
+           install lock — reading only the lock left every native card offering
+           安装 after it had installed. `undefined` when no store is mounted,
+           which is a different thing from "not installed". */
+        const nativeInstalled = nativeStore?.available === true
+          ? nativeStore.packages?.find(row => row.id === plugin.id)
+          : undefined
+        const record = installed.find(row => row.id === plugin.id) ?? nativeInstalled
         const busy = busyId === plugin.id
         const modelCount = plugin.models?.length ?? plugin.modelCount
         const hasCover = plugin.cover !== null && plugin.cover !== undefined
@@ -12293,8 +12489,28 @@ window.__ModuleLoader__.load({
               plugin.updateAvailable === true ? h('span', { className: 'ofm_hottag' }, t('ext.updateAvailable')) : null),
             h('div', { className: 'ofm_id' }, `${plugin.id} · v${plugin.version} · ${plugin.author || '—'}`)))
         const blurb = h('p', { className: 'ofm_note ofm_extblurb' }, plugin.summary || plugin.description || '')
-        const hostGate = plugin.installable === false
-        const hostHint = t('ext.requiresHost').replace('{v}', plugin.minHost ?? '')
+        /* Two install paths, one button: a native row installs through the
+           plugin-platform store, so the button may only be offered once that
+           store is actually mounted. Without one every call returns
+           NATIVE_CANDIDATE_NOT_ENABLED, and offering the button would be the same
+           lie as before.
+
+           "The store is not ready" and "this package is not installed" are two
+           different facts: an uninstalled native row is absent from the roster
+           by design, so gating on the package's absence greyed out every native
+           card forever. Gate on the store, and only say "starting" while it says
+           so. */
+        const nativeRow = plugin.nativeArtifact !== undefined
+        const nativeStoreReady = nativeStore?.available === true
+        const nativeStoreStarting = nativeRow && !nativeStoreReady && nativeStore?.starting === true
+        const nativeStoreBroken = nativeRow && !nativeStoreReady && !nativeStoreStarting
+        const nativePending = nativeStoreStarting
+        const hostGate = plugin.installable === false || nativePending || nativeStoreBroken
+        const hostHint = nativeStoreStarting
+          ? t('ext.nativeInstallPending')
+          : nativeStoreBroken
+            ? t('ext.nativeStoreUnavailable').replace('{code}', nativeStore?.error ?? 'NATIVE_STATUS_UNAVAILABLE')
+            : t('ext.requiresHost').replace('{v}', plugin.minHost ?? '')
         const tagRow = h('div', { className: 'ofm_tags' },
           h('span', { className: 'ofm_chantag' }, plugin.type === 'channel' ? t('ext.channel') : t('ext.enhancement')),
           /* A silent lane takeover (kilo-free → the built-in Kilo) must be visible
@@ -12308,7 +12524,7 @@ window.__ModuleLoader__.load({
           kind: 'primary', disabled: busy || hostGate, busy,
           title: hostGate ? hostHint : undefined,
           onClick: () => act('/extensions/install', { id: plugin.id }),
-        }, busy ? t('ext.installing') : label)
+        }, busy ? (busySeconds > 0 ? t('ext.installingFor').replace('{n}', String(busySeconds)) : t('ext.installing')) : label)
         const action = record === undefined
           ? hostGate
             ? h('span', { className: 'ofm_badge throttled', title: hostHint }, hostHint)
@@ -12326,7 +12542,11 @@ window.__ModuleLoader__.load({
           }, h(ExtensionCover, { plugin }), head, blurb, tagRow, actions)
         }
         const fields = []
-        for (const field of record.config) {
+        /* A native store record carries only `{id, version, enabled}` — the
+           configuration form is the VM installer's surface and the store has no
+           equivalent yet. Reading `.config` off it threw, and the throw took the
+           whole page down with it (a blank panel, not a missing form). */
+        for (const field of record.config ?? []) {
           if (field.type === 'toggle') {
             fields.push(h('div', { className: 'ofm_row', key: field.key, style: { gap: 8 } },
               h('span', { className: 'ofm_note', style: { minWidth: 90 } }, field.label),
@@ -12365,8 +12585,8 @@ window.__ModuleLoader__.load({
               })))
           }
         }
-        for (const key of record.permissions.secrets) {
-          const hint = record.secrets.find(row => row.key === key)?.hint ?? ''
+        for (const key of record.permissions?.secrets ?? []) {
+          const hint = (record.secrets ?? []).find(row => row.key === key)?.hint ?? ''
           fields.push(h('div', { className: 'ofm_row', key, style: { gap: 8 } },
             h('span', { className: 'ofm_note', style: { minWidth: 90 } }, key),
             h('input', {
@@ -12491,7 +12711,10 @@ window.__ModuleLoader__.load({
                 onChange: event => { const file = event.target.files?.[0]; if (file !== undefined) void importShelf(file); event.target.value = '' },
               }),
               h(Button, { disabled: busyId !== '' }, t('ext.importShelf')))),
-          installed.length === 0 ? h('p', { className: 'ofm_note' }, t('ext.installedEmpty'))
+          /* The grid maps the merged roster, so the empty state has to read the
+             same list: a store-owned package is installed even though the VM
+             lock is empty, and "nothing installed yet" beside it would be a lie. */
+          installedWithNative.length === 0 ? h('p', { className: 'ofm_note' }, t('ext.installedEmpty'))
             : h('div', { className: 'ofm_grid ofm_extgrid' }, installedSorted.map((record, index) => cardFor({
               ...record, summary: record.description,
               tags: registryById.get(record.id)?.tags ?? [],
@@ -12520,7 +12743,7 @@ window.__ModuleLoader__.load({
             : null,
           h('div', { className: 'ofm_row' },
             h('a', { className: 'ofm_linkbtn', href: `https://github.com/${'Ebony-Vinyl'}/ofm-extensions`, target: '_blank', rel: 'noopener noreferrer' }, t('ext.openRepo')))),
-        detail !== undefined ? h(ExtensionDetail, { t, detail, busy: busyId === detail.id, onInstall: installFromDetail, onClose: () => setDetail(undefined) }) : null)
+        detail !== undefined ? h(ExtensionDetail, { t, detail, busy: busyId === detail.id, busySeconds, onInstall: installFromDetail, onClose: () => setDetail(undefined) }) : null)
     }
 
     /* A type-tinted letter avatar stands in for the manifest's (still optional)
@@ -12554,7 +12777,7 @@ window.__ModuleLoader__.load({
        announcement modals: page containers are z-index:1 stacking contexts
        while the nav card is z-index:30, so an inline fixed scrim would slide
        under the nav card and get clipped in the desktop host. */
-    function ExtensionDetail({ t, detail, busy, onInstall, onClose }) {
+    function ExtensionDetail({ t, detail, busy, busySeconds = 0, onInstall, onClose }) {
       const host = useMemo(() => {
         const node = document.createElement('div')
         node.setAttribute('data-ofm-extension-detail-root', 'true')
@@ -12631,7 +12854,7 @@ window.__ModuleLoader__.load({
             canAcquire ? h(Button, {
               kind: 'primary', disabled: busy === true, busy: busy === true,
               onClick: () => onInstall?.(detail.id),
-            }, busy === true ? t('ext.installing') : detail.installed === true ? t('ext.update') : t('ext.install')) : null,
+            }, busy === true ? (busySeconds > 0 ? t('ext.installingFor').replace('{n}', String(busySeconds)) : t('ext.installing')) : detail.installed === true ? t('ext.update') : t('ext.install')) : null,
             h(Button, { onClick: onClose }, t('ext.close'))))), host)
     }
 
