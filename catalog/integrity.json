@@ -14,8 +14,8 @@
     },
     {
       "path": "client.js",
-      "size": 974673,
-      "sha256": "b9789718b132e645a0e7817e94f564d8954b19d2d28bba5d5a082cbef5850d21"
+      "size": 977901,
+      "sha256": "a23479b25d2edd1e3352566d3c4ab92a3e5530916a92709f03881657b113fd2e"
     },
     {
       "path": "cordis.patch.yml",
@@ -29,8 +29,8 @@
     },
     {
       "path": "index.js",
-      "size": 168842,
-      "sha256": "8e0052ee267f8dbd399cd6e7819e4366b85b7d7b1df6348f38afb005069bd810"
+      "size": 168926,
+      "sha256": "87c6cc55972bce9acad78045995413b6ed500a5c1302ec97e92bf229bde847c8"
     },
     {
       "path": "LICENSE",
@@ -154,8 +154,8 @@
     },
     {
       "path": "src/catalog.js",
-      "size": 58277,
-      "sha256": "975b07f7bc2688b0bcbd54909ea2a23963ee035c8433c0016c9970a71273358c"
+      "size": 63741,
+      "sha256": "d385ece0176654931f0d2f6695df5ee4a25295f34da948ac8e80e3ff3a950fd5"
     },
     {
       "path": "src/chan-relay.js",
@@ -174,8 +174,8 @@
     },
     {
       "path": "src/core.js",
-      "size": 38221,
-      "sha256": "913560c65a3158d972ed8f11489ed510498de8d5f801936a11206e51321aaff0"
+      "size": 38271,
+      "sha256": "284a3e03c3886034e3227ca861b87bb0113420b655ab4d140d1f5d8a5a6d6b2d"
     },
     {
       "path": "src/disclaimer.js",
@@ -194,13 +194,13 @@
     },
     {
       "path": "src/eac.js",
-      "size": 23776,
-      "sha256": "d7f899d4fd40f57f74a1a2e15260b88abbcd335cd3a8ceeee6bb8038bc1fe330"
+      "size": 24990,
+      "sha256": "7ff5fbf987075808b20ecca9569218d93df1c00a31437a9abc60864c17fad547"
     },
     {
       "path": "src/effort.js",
-      "size": 12839,
-      "sha256": "3a2adb0f6fab1ba0a6be225f64d01b1ec4b9d7d2bfe4973150c4502cd5b7fb9b"
+      "size": 13016,
+      "sha256": "c72e9cdd82e90468b7315dc6cd4e0111290241d4cba1704ede6dd51a0eef2faa"
     },
     {
       "path": "src/egress.js",
@@ -669,8 +669,8 @@
     },
     {
       "path": "src/updater.js",
-      "size": 67946,
-      "sha256": "e979ee2188c696eff23a2c3e4248551ce2a1287fad97a82860e1aa057fcc114e"
+      "size": 74532,
+      "sha256": "4297fa38c280d244ae47514b745fe97220dcddabf9792520e0ade53850ed48bf"
     },
     {
       "path": "src/upstream.js",
@@ -704,8 +704,8 @@
     },
     {
       "path": "vendor/channel-pack/pack.js",
-      "size": 2685801,
-      "sha256": "09b386b146223eb3199c820490a6eccb12f262a8d619e97fea49fd03c7012221"
+      "size": 2906923,
+      "sha256": "1002764605b0d9987d83362d2cbbe8ee7a87319c3a60d82ea2dcfcf33aac7d5a"
     },
     {
       "path": "vendor/channel-pack/qoder-auth-wasm.wasm",

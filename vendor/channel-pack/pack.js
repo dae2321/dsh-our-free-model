@@ -35450,6 +35450,10 @@ var TRAE = {
   pluginVersion: "2.3.62834",
   defaultCredentialRef: "TRAE_ACCESS_TOKEN",
   userAgent: "Trae/0.1.52",
+  // 网关按请求体体积设限（≈30 MB 回流内 413 EntryTooBig，#1055），原图截图会很快
+  // 填满；按体积受限车道的档位缩图。只限单张大小，请求总量仍由宿主负责。
+  imagePixelBudget: DEFAULT_IMAGE_PIXEL_BUDGET,
+  imageMaxBytes: DEFAULT_BODY_LIMITED_IMAGE_MAX_BYTES,
   fallbackModels: TRAE_FALLBACK_MODELS
 };
 
@@ -36263,6 +36267,46 @@ function contentToText4(content) {
   return content.filter((block) => typeof block === "object" && block !== null && block.type === "text").map((block) => String(block.text)).join("");
 }
 var TOOL_RESULT_IMAGE_TEXT3 = "Attached image(s) from tool result:";
+var TRAE_MAX_REQUEST_BYTES = 28e6;
+function serializeTraeRequestBody(body, purpose, logger2) {
+  let serialized = JSON.stringify(body);
+  const bytesBefore = Buffer.byteLength(serialized, "utf8");
+  if (bytesBefore <= TRAE_MAX_REQUEST_BYTES) return serialized;
+  let bytes = bytesBefore;
+  let removedImages = 0;
+  const placeholder = { type: "text", text: "[image omitted: TRAE request size limit]" };
+  const placeholderBytes = Buffer.byteLength(JSON.stringify(placeholder), "utf8");
+  const messages = Array.isArray(body.messages) ? body.messages : [];
+  trimImages: for (const message of messages) {
+    const parts = message.content;
+    if (!Array.isArray(parts)) continue;
+    for (const [index, part] of parts.entries()) {
+      if (part?.type !== "image_url" || typeof part.image_url?.url !== "string" || !part.image_url.url.startsWith("data:image/")) continue;
+      const saved = Buffer.byteLength(JSON.stringify(part), "utf8") - placeholderBytes;
+      if (saved <= 0) continue;
+      parts[index] = placeholder;
+      removedImages++;
+      bytes -= saved;
+      if (bytes <= TRAE_MAX_REQUEST_BYTES) {
+        serialized = JSON.stringify(body);
+        bytes = Buffer.byteLength(serialized, "utf8");
+        if (bytes <= TRAE_MAX_REQUEST_BYTES) break trimImages;
+      }
+    }
+  }
+  if (removedImages > 0) {
+    const requestPurpose = purpose === "compaction" || purpose === "session-title" ? purpose : "generation";
+    logger2?.warn?.(
+      `[channel-pack] TRAE \u51FA\u7AD9\u5B57\u8282\u9884\u7B97\u66FF\u6362\u56FE\u7247 purpose=${requestPurpose} removed_images=${removedImages} bytes_before=${bytesBefore} bytes_after=${bytes}`
+    );
+  }
+  if (bytes <= TRAE_MAX_REQUEST_BYTES) return serialized;
+  throw new LlmError8(
+    "trae: request exceeds the limit of 28,000,000 bytes. Shorten the text or tool output, or use another model to compact this conversation.",
+    "CLIENT",
+    { status: 413 }
+  );
+}
 function userContentParts3(content, imageUrls) {
   const parts = [];
   let hasImage = false;
@@ -36719,8 +36763,14 @@ var TraeAdapter = class extends LlmAdapter3 {
         );
       }
       imageUrls = /* @__PURE__ */ new Map();
+      const readImage = this.options.readImage;
       for (const [id, ref] of imageRefs) {
-        const image = await this.options.readImage(ref);
+        const projected = await projectRequestImage(ref, {
+          readImageRequest: this.options.readImageRequest,
+          pixelBudget: this.product.imagePixelBudget,
+          maxBytes: this.product.imageMaxBytes
+        });
+        const image = projected ?? await readImage(ref);
         if (image === void 0) continue;
         imageUrls.set(id, `data:${image.mediaType};base64,${Buffer.from(image.data).toString("base64")}`);
       }
@@ -36769,7 +36819,7 @@ var TraeAdapter = class extends LlmAdapter3 {
       ];
     }
     const bodyObj = transformToSOLOBody(openaiBody, void 0, this.channelFor(options.model));
-    const body = JSON.stringify(bodyObj);
+    const body = serializeTraeRequestBody(bodyObj, options.purpose, this.options.logger);
     let response = await this.send(credential, body, options);
     if (!response.ok && (response.status === 401 || response.status === 403)) {
       await this.options.refresh(void 0, "auth");
@@ -62880,6 +62930,7 @@ function apply(ctx, config = {}) {
   const trae = new TraeAuth(ctx);
   const traeAdapter = registerTraeLlm(ctx, {
     fetchImpl: network.fetch,
+    ...ctx.logger === void 0 ? {} : { logger: ctx.logger },
     credentialRef: credentialRef14(TRAE.defaultCredentialRef),
     resolveCredential: async (modelId) => {
       const available2 = await pool.getAvailableAccount(TRAE.id, modelId ?? "");
@@ -62904,6 +62955,8 @@ function apply(ctx, config = {}) {
     // 图片字节桥接：TRAE 上游**支持图片**（见 Issue #IKHDKC 的实测记录），
     // 但模态按模型判定（远端 `display_config.multimodal`），故这里只负责读字节。
     readImage: makeReadImage(ctx),
+    // 图片缩放桥接，与其他按体积设限的渠道一致（#1055）。
+    readImageRequest: makeReadImageRequest(ctx),
     accountPool: pool,
     product: TRAE
   });

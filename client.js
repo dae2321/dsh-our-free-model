@@ -148,6 +148,8 @@ window.__ModuleLoader__.load({
         'eac.cancel': '取消此次登录',
         'eac.cancelFailed': '无法确认取消登录，请稍后重试。',
         'eac.pillUnverified': '暂时无法核验',
+        'eac.pillUnreachable': '网关不可达',
+        'eac.regionUnavailable': '此网络连不上 EAC 网关',
         'eac.intro': 'EAC 渠道的对话在服务器侧校验授权：用 GitHub 登录，并给 {repo} 点一个 Star，即可解锁。登录在浏览器里完成，无需复制粘贴；取消 Star 后授权会自动失效。',
         'eac.requestBodyNotice': '使用 EAC 协付渠道时，整形后的完整请求体会发送到 EAC 网关，包含提示词、上下文、工具结果与附件。网关运营方可以看到请求正文；其留存、训练使用和删除政策仍待运营方说明。',
         'eac.requestBodyAck': '我理解 EAC 会看到请求正文',
@@ -738,6 +740,8 @@ window.__ModuleLoader__.load({
         'chan.model.on': '开启',
         'chan.model.enableAll': '全部开启',
         'chan.model.disableAll': '全部关闭',
+        'chan.model.freeOnly': '开启免费，关闭收费',
+        'chan.model.freeOnlyHint': '在对话模型选择中开启标有免费额度的模型，关闭已知收费模型，保留计费未知模型的原有设置',
         'chan.model.enabledCount': '已开启 {enabled}/{total}',
         'chan.model.allScope': '仅操作当前渠道的全部模型',
         'chan.model.snapshot': '模型来源：静态目录快照（{date}）。模型、倍率及免费状态可能已过期，仅供参考，不代表当前价格或实际扣费。',
@@ -1339,6 +1343,8 @@ window.__ModuleLoader__.load({
         'eac.cancel': 'Cancel this sign-in',
         'eac.cancelFailed': 'Could not confirm cancellation. Please try again.',
         'eac.pillUnverified': 'Temporarily unable to verify',
+        'eac.pillUnreachable': 'Gateway unreachable',
+        'eac.regionUnavailable': 'Gateway unreachable from this network',
         'eac.intro': 'EAC turns are checked server-side: sign in with GitHub and star {repo} to unlock them. The browser does the work — nothing to paste — and removing the star revokes access automatically.',
         'eac.requestBodyNotice': 'The EAC shared lane sends the complete shaped request body to the EAC gateway, including prompts, context, tool results and attachments. The gateway operator can see the request body. Its retention, training-use and deletion policies still require an operator statement.',
         'eac.requestBodyAck': 'I understand EAC can see the request body',
@@ -1872,6 +1878,8 @@ window.__ModuleLoader__.load({
         'chan.model.on': 'Show',
         'chan.model.enableAll': 'Show all',
         'chan.model.disableAll': 'Hide all',
+        'chan.model.freeOnly': 'Show free, hide paid',
+        'chan.model.freeOnlyHint': 'Show models marked as having a free quota in the chat model picker. Hide confirmed paid models and preserve the settings for models with unknown pricing.',
         'chan.model.enabledCount': 'Shown {enabled}/{total}',
         'chan.model.allScope': 'Apply to all models in this channel only',
         'chan.model.snapshot': 'Model source: static catalog snapshot ({date}). Models, multipliers and free status may be outdated; reference only, not current prices or actual charges.',
@@ -2472,7 +2480,9 @@ window.__ModuleLoader__.load({
         'eac.saveFailed': 'Авторизация пройдена, но эта машина не смогла её сохранить. Проверьте права на DSH_HOME; получение повторится автоматически.',
         'eac.cancel': 'Отменить этот вход',
         'eac.cancelFailed': 'Не удалось подтвердить отмену. Попробуйте ещё раз.',
-        'eac.pillUnverified': 'шлюз недоступен',
+        'eac.pillUnverified': 'Временно не удалось проверить',
+        'eac.pillUnreachable': 'Шлюз недоступен',
+        'eac.regionUnavailable': 'Шлюз недоступен из этой сети',
         'eac.intro': 'Запросы EAC проверяются на сервере: чтобы их разблокировать, войдите через GitHub и поставьте звезду {repo}. Всё делает браузер — ничего вставлять не нужно; снятие звезды автоматически отзывает доступ.',
         'eac.requestBodyNotice': 'Канал EAC с совместной оплатой отправляет в шлюз EAC полное тело запроса после обработки, включая промпты, контекст, результаты инструментов и вложения. Оператор шлюза может видеть тело запроса. Его правила хранения, использования для обучения и удаления данных ещё требуют разъяснения со стороны оператора.',
         'eac.requestBodyAck': 'Я понимаю, что EAC видит тело запроса',
@@ -3006,6 +3016,8 @@ window.__ModuleLoader__.load({
         'chan.model.on': 'Показать',
         'chan.model.enableAll': 'Показать все',
         'chan.model.disableAll': 'Скрыть все',
+        'chan.model.freeOnly': 'Показать бесплатные, скрыть платные',
+        'chan.model.freeOnlyHint': 'Показать в списке моделей чата модели с бесплатной квотой, скрыть модели с подтверждённой платной тарификацией и сохранить настройки моделей с неизвестной стоимостью.',
         'chan.model.enabledCount': 'Показано {enabled}/{total}',
         'chan.model.allScope': 'Применить ко всем моделям этого канала',
         'chan.model.snapshot': 'Источник моделей: статический снимок каталога ({date}). Модели, множители и бесплатный статус могли устареть — это справка, а не текущие цены и не фактические списания.',
@@ -6218,7 +6230,7 @@ window.__ModuleLoader__.load({
 
     // ── model roster ──────────────────────────────────────────────────────────
     function ModelCard(props) {
-      const { model: m, t, onBench, bench, locked, eacLogin, onVisibility, busy, perf } = props
+      const { model: m, t, onBench, bench, locked, eacLogin, onVisibility, busy, perf, eacRegionUnavailable } = props
       const [perfOpen, setPerfOpen] = useState(false)
       const listed = m.availabilitySource === 'listing'
       const manual = m.availabilitySource === 'manual'
@@ -6271,7 +6283,9 @@ window.__ModuleLoader__.load({
           m.channel === 'kilo' ? h('span', { className: 'ofm_chantag', title: t('tag.kiloChannel') }, 'Kilo') : null,
           m.isNew === true ? h('span', { className: 'ofm_newtag', title: t('tag.newTitle') }, t('tag.new')) : null,
           m.hot === true ? h('span', { className: 'ofm_hottag', title: t('tag.hotTitle') }, t('tag.hot')) : null,
-          h('span', { className: 'ofm_badge ' + (listed ? 'unknown' : m.availability), title: listed ? t('hint.listed') : undefined }, listed ? t('state.listed') : t(stateKey))),
+          eacRegionUnavailable
+            ? h('span', { className: 'ofm_badge region-blocked', title: t('eac.pillUnreachable') }, t('eac.regionUnavailable'))
+            : h('span', { className: 'ofm_badge ' + (listed ? 'unknown' : m.availability), title: listed ? t('hint.listed') : undefined }, listed ? t('state.listed') : t(stateKey))),
         h('div', { className: 'ofm_cardname', title: m.name }, m.name),
         h('div', { className: 'ofm_id', title: m.id }, m.label ?? m.id),
         h('div', { className: 'ofm_tags' },
@@ -6674,6 +6688,7 @@ window.__ModuleLoader__.load({
             hint === undefined ? null : h('span', { className: 'ofm_sec_hint' }, hint)),
           h('div', { className: 'ofm_grid' }, list.map(m => h(ModelCard, {
             key: m.id, model: m, t, onBench, locked: m.channel === 'eac' && locked, eacLogin,
+            eacRegionUnavailable: m.channel === 'eac' && auth?.regionUnavailable === true,
             onVisibility: toggleModel, busy,
             perf: perfFigures[m.id],
             bench: { running: benches[m.id]?.running === true, ...benches[m.id]?.result === undefined ? {} : { result: benches[m.id].result } },
@@ -6927,7 +6942,13 @@ window.__ModuleLoader__.load({
         try { data = await api('/eac/status', { timeout: 20_000 }) } catch { /* keep the last verdict */ }
         if (request !== statusRequest.current) return
         if (typeof data?.authorized === 'boolean' && !data.unverified) onAuth(data)
-        else onAuth(previous => ({ ...data, ...previous, authorized: previous?.authorized, unverified: true }))
+        else onAuth(previous => ({
+          ...data, ...previous, authorized: previous?.authorized, unverified: true,
+          ...(data?.unverified === true ? {
+            verificationFailure: data.verificationFailure,
+            regionUnavailable: data.regionUnavailable === true,
+          } : {}),
+        }))
       }, [onAuth])
       useEffect(() => {
         void refresh()
@@ -7044,7 +7065,8 @@ window.__ModuleLoader__.load({
         typeof auth.authorized === 'boolean'
           ? h(Pill, { strong: true, tone: auth.authorized ? 'ok' : 'warn' }, auth.authorized ? t('eac.pillOk') : t('eac.pillLocked'))
           : null,
-        auth.unverified === true ? h(Pill, { tone: 'warn' }, t('eac.pillUnverified')) : null)
+        auth.unverified === true ? h(Pill, { tone: 'warn' }, auth.verificationFailure === 'gateway-unreachable'
+          ? t('eac.pillUnreachable') : t('eac.pillUnverified')) : null)
     }
 
     function EacAuth(props) {
@@ -8643,17 +8665,33 @@ window.__ModuleLoader__.load({
         try { await fn() } catch (error) { onError(channel, error) } finally { setBusy('') }
       }
 
-      const setAllModels = async disabled => {
+      const batchModels = async (key, write) => {
         if (busy !== '' || modelBatchPending.current || !rpc || !models?.length) return
         modelBatchPending.current = true
         try {
-          await accountAction(disabled ? 'models:hide' : 'models:show', '', async () => {
-            await rpc('model.setAllDisabled', { provider: channel.id, disabled })
+          await accountAction(key, '', async () => {
+            await write()
             await loadModels()
             onChanged()
           })
         } finally { modelBatchPending.current = false }
       }
+      const setAllModels = disabled => batchModels(disabled ? 'models:hide' : 'models:show',
+        () => rpc('model.setAllDisabled', { provider: channel.id, disabled }))
+      const freeModelIds = snapshotDate || !models ? [] : models.filter(model => model.isFree === true).map(model => model.id)
+      const paidModelIds = freeModelIds.length === 0 ? [] : models.filter(model => model.isFree === false).map(model => model.id)
+      const showFreeOnly = () => batchModels('models:free', async () => {
+        try {
+          // Open the free group first. On second-step failure, the paid group stays
+          // unchanged only if the request failed before applying any changes.
+          await rpc('model.setDisabledMany', { provider: channel.id, modelIds: freeModelIds, disabled: false })
+          await rpc('model.setDisabledMany', { provider: channel.id, modelIds: paidModelIds, disabled: true })
+        } catch (error) {
+          await loadModels()
+          onChanged()
+          throw error
+        }
+      })
 
       const removeAccount = async accountId => {
         const entry = (accounts ?? []).find(row => row.id === accountId)
@@ -8897,7 +8935,12 @@ window.__ModuleLoader__.load({
                     type: 'button', className: 'ofm_btn ghost', disabled: busy !== '' || !rpc,
                     title: t('chan.model.allScope'), 'aria-busy': busy === 'models:hide' ? 'true' : undefined,
                     onClick: () => void setAllModels(true),
-                  }, t('chan.model.disableAll'))),
+                  }, t('chan.model.disableAll')),
+                  paidModelIds.length > 0 ? h('button', {
+                    type: 'button', className: 'ofm_btn ghost', disabled: busy !== '' || !rpc,
+                    title: t('chan.model.freeOnlyHint'), 'aria-busy': busy === 'models:free' ? 'true' : undefined,
+                    onClick: () => void showFreeOnly(),
+                  }, t('chan.model.freeOnly')) : null),
                 h('div', { className: 'ofm_modellist' }, models.map(model => h('div', {
                 className: 'ofm_modelrow' + (model.disabled === true ? ' off' : ''),
                 key: model.id,
