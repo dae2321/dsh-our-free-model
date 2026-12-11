@@ -192,11 +192,11 @@ import { FreeModelAdapter, ROUTE_MAIN as ROUTE_MAIN2, ROUTE_REGION as ROUTE_REGI
 import { buildCatalog, buildEacCatalog, buildKiloCatalog, catalogFamilyKeys, freeListingRows, isEacEntry, isKiloEntry, parseListing, reviveKiloCatalog } from "./catalog.js";
 import { buildAggregateCatalog, isAggregateEntry } from "./aggregate.js";
 import { buildComboCatalog, isComboEntry, normalizeCombos, pruneRotation } from "./combos.js";
-import { JsonStore, SETTINGS_INITIAL, STATS_INITIAL, STATS_VERSION, buildModelVisibility, migrateStats, pruneDays, recordTurn, recordUsage, isModelHidden } from "./store.js";
+import { JsonStore, SETTINGS_INITIAL, STATS_INITIAL, buildModelVisibility, migrateStats, pruneDays, recordTurn, recordUsage, isModelHidden } from "./store.js";
 import { STATE, detectEgress, probeCatalog } from "./probe.js";
 import { CODE, UpstreamError, getJson } from "./http.js";
 import { runModelTest, modelAvailability } from "./model-test.js";
-import { DEFAULT_LEVEL } from "./effort.js";
+import { DEFAULT_LEVEL, defaultEffortFor as defaultEffortFor2, hasDeclaredEffortMenu } from "./effort.js";
 import { fetchSealedListing } from "./eac.js";
 import { fetchKiloListing } from "./kilo.js";
 import { sessionForConversation } from "./upstream.js";
@@ -221,8 +221,9 @@ function createRuntimeStores({ dataDir, logger = console }) {
     throw new TypeError("dataDir must be an absolute path");
   }
   fs.mkdirSync(dataDir, { recursive: true, mode: 448 });
-  const open = (file, initial) => new JsonStore(path.join(dataDir, file), structuredClone(initial), {
-    log: (message) => logger.warn?.(message)
+  const open = (file, initial, migrate) => new JsonStore(path.join(dataDir, file), structuredClone(initial), {
+    log: (message) => logger.warn?.(message),
+    migrate
   });
   const settingsInitial = structuredClone(SETTINGS_INITIAL);
   const settingsPath = path.join(dataDir, "settings.json");
@@ -230,10 +231,9 @@ function createRuntimeStores({ dataDir, logger = console }) {
   const settings = new JsonStore(settingsPath, settingsInitial, {
     log: (message) => logger.warn?.(message)
   });
-  const stats = open("stats.json", STATS_INITIAL);
+  const stats = open("stats.json", STATS_INITIAL, migrateStats);
   const availability = open("availability.json", { version: 1, at: 0, egress: null, results: {} });
   const catalogStore = open("catalog.json", { version: 1, at: 0, entries: FALLBACK_CATALOG.map((entry) => entry.id) });
-  if (stats.get().version !== STATS_VERSION) stats.edit(migrateStats);
   return {
     settings,
     stats,
@@ -635,19 +635,26 @@ function createModelRuntime({
     return true;
   }
   const latestTests = /* @__PURE__ */ new Map();
-  async function testModel(id, effort = DEFAULT_LEVEL, { signal } = {}) {
+  function findTestEntry(id) {
+    const exact = catalog.find((candidate) => candidate.id === id);
+    if (exact !== void 0) return exact;
+    return catalog.find((candidate) => candidate.accountChannel === true && candidate.accountModelId === id);
+  }
+  async function testModel(id, effort, { signal } = {}) {
     if (disposed) throw new UpstreamError("Model runtime stopped", CODE.aborted);
     if (settings.get().enabled === false) throw new UpstreamError("Inference is paused", CODE.client);
-    const entry = catalog.find((candidate) => candidate.id === id);
+    const entry = findTestEntry(id);
     if (!entry) throw new UpstreamError('Unknown model "' + id + '"', CODE.client, { status: 404 });
+    const key = entry.id;
     const token = {};
-    latestTests.set(id, token);
+    latestTests.set(key, token);
     const generation = egressGeneration;
-    const selectedEffort = effort === void 0 || effort === "" ? DEFAULT_LEVEL : effort;
+    const requested = effort === "" ? void 0 : effort;
+    const selectedEffort = entry.accountChannel === true && hasDeclaredEffortMenu(entry) && !entry.efforts.includes(requested) ? defaultEffortFor2(entry) : requested === void 0 ? DEFAULT_LEVEL : requested;
     const linkedSignal = signal ? AbortSignal.any([signal, lifetime.signal]) : lifetime.signal;
     const persist = (row) => {
-      if (disposed || linkedSignal.aborted || latestTests.get(id) !== token || generation !== egressGeneration) return false;
-      availability.edit((value) => ({ ...value, manualResults: { ...value.manualResults, [id]: row } }));
+      if (disposed || linkedSignal.aborted || latestTests.get(key) !== token || generation !== egressGeneration) return false;
+      availability.edit((value) => ({ ...value, manualResults: { ...value.manualResults, [key]: row } }));
       availability.flush();
       emitTopology();
       return !availability.writeFailed;
@@ -669,7 +676,7 @@ function createModelRuntime({
       if (error?.code !== CODE.aborted) persist({ state: STATE.unknown, source: "manual", at: Date.now(), detail: String(error?.message ?? error).slice(0, 200) });
       throw error;
     } finally {
-      if (latestTests.get(id) === token) latestTests.delete(id);
+      if (latestTests.get(key) === token) latestTests.delete(key);
     }
   }
   return {
@@ -765,22 +772,24 @@ function computeMembership(catalog, availabilitySnapshot, settings, visibility) 
 }
 
 // src/core/stats.js
-import { MIN_DECODE_MS } from "./store.js";
+import { MIN_DECODE_MS, isStoredRow, storedCount } from "./store.js";
 import { describeSavingsTotal, emptySavings, savingsPercent } from "./token-saver.js";
+var counterPresent = (value) => Number.isSafeInteger(value) && value >= 0;
 function buildStats(stats, catalog) {
-  const days = stats.days ?? {};
-  const series = Object.keys(days).sort().map((day) => ({
+  const days = isStoredRow(stats.days) ? stats.days : {};
+  const series = Object.keys(days).sort().filter((day) => isStoredRow(days[day])).map((day) => ({
     day,
-    total: days[day].total ?? 0,
-    models: Object.entries(days[day].models ?? {}).map(([model, value]) => ({ model, ...value }))
+    total: storedCount(days[day].total),
+    models: Object.entries(isStoredRow(days[day].models) ? days[day].models : {}).filter(([, value]) => isStoredRow(value)).map(([model, value]) => ({ ...value, model }))
   }));
-  const totals = {};
+  const totals = /* @__PURE__ */ Object.create(null);
   for (const entry of series) for (const row of entry.models) {
     const previous = totals[row.model] ?? {
       model: row.model,
       input: 0,
       output: 0,
       reasoning: 0,
+      cacheRead: 0,
       calls: 0,
       failed: 0,
       ttftMs: 0,
@@ -790,21 +799,22 @@ function buildStats(stats, catalog) {
     };
     totals[row.model] = {
       ...previous,
-      input: previous.input + row.input,
-      output: previous.output + row.output,
-      reasoning: previous.reasoning + row.reasoning,
-      calls: previous.calls + row.calls,
-      failed: previous.failed + row.failed,
-      ttftMs: previous.ttftMs + (row.ttftMs ?? 0),
-      ttftSamples: previous.ttftSamples + (row.ttftSamples ?? 0),
-      decodeMs: previous.decodeMs + (row.decodeMs ?? 0),
-      decodeTokens: previous.decodeTokens + (row.decodeTokens ?? 0)
+      input: previous.input + storedCount(row.input),
+      output: previous.output + storedCount(row.output),
+      reasoning: previous.reasoning + storedCount(row.reasoning),
+      cacheRead: previous.cacheRead + storedCount(row.cacheRead),
+      calls: previous.calls + storedCount(row.calls),
+      failed: previous.failed + storedCount(row.failed),
+      ttftMs: previous.ttftMs + storedCount(row.ttftMs),
+      ttftSamples: previous.ttftSamples + storedCount(row.ttftSamples),
+      decodeMs: previous.decodeMs + storedCount(row.decodeMs),
+      decodeTokens: previous.decodeTokens + storedCount(row.decodeTokens)
     };
   }
-  const logical = stats.logical ?? {};
-  const logicalModels = logical.models ?? {};
-  const logicalReady = Number.isSafeInteger(logical.turns);
-  const lifetimeModels = stats.models ?? {};
+  const logical = isStoredRow(stats.logical) ? stats.logical : {};
+  const logicalModels = isStoredRow(logical.models) ? logical.models : {};
+  const logicalReady = counterPresent(logical.turns);
+  const lifetimeModels = isStoredRow(stats.models) ? stats.models : {};
   const empty = (model) => ({
     model,
     input: 0,
@@ -824,18 +834,18 @@ function buildStats(stats, catalog) {
     const lifetime = lifetimeModels[model] ?? {};
     const physical = {
       ...row,
-      input: Number.isSafeInteger(lifetime.input) ? lifetime.input : row.input,
-      output: Number.isSafeInteger(lifetime.output) ? lifetime.output : row.output,
-      reasoning: Number.isSafeInteger(lifetime.reasoning) ? lifetime.reasoning : row.reasoning,
-      cacheRead: Number.isSafeInteger(lifetime.cacheRead) ? lifetime.cacheRead : row.cacheRead,
-      calls: Number.isSafeInteger(lifetime.calls) ? lifetime.calls : row.calls,
-      failed: Number.isSafeInteger(lifetime.failed) ? lifetime.failed : row.failed
+      input: counterPresent(lifetime.input) ? lifetime.input : row.input,
+      output: counterPresent(lifetime.output) ? lifetime.output : row.output,
+      reasoning: counterPresent(lifetime.reasoning) ? lifetime.reasoning : row.reasoning,
+      cacheRead: counterPresent(lifetime.cacheRead) ? lifetime.cacheRead : row.cacheRead,
+      calls: counterPresent(lifetime.calls) ? lifetime.calls : row.calls,
+      failed: counterPresent(lifetime.failed) ? lifetime.failed : row.failed
     };
     return {
       ...physical,
-      turns: logicalModels[model]?.turns ?? (logicalReady ? 0 : row.calls),
-      failedTurns: logicalModels[model]?.failed ?? (logicalReady ? 0 : row.failed),
-      recoveredTurns: logicalModels[model]?.recovered ?? 0,
+      turns: storedCount(logicalModels[model]?.turns, logicalReady ? 0 : row.calls),
+      failedTurns: storedCount(logicalModels[model]?.failed, logicalReady ? 0 : row.failed),
+      recoveredTurns: storedCount(logicalModels[model]?.recovered),
       name: catalog.find((entry) => entry.id === model)?.name ?? model,
       // A rate over too few measurable calls is a rounding error with a unit on it.
       tps: row.decodeMs >= MIN_DECODE_MS ? Math.round(row.decodeTokens / (row.decodeMs / 1e3)) : null,
@@ -844,12 +854,12 @@ function buildStats(stats, catalog) {
   });
   const physicalFailed = named.reduce((sum, row) => sum + row.failed, 0);
   const turns = logicalReady ? logical.turns : named.reduce((sum, row) => sum + row.turns, 0);
-  const failedTurns = Number.isSafeInteger(logical.failed) ? logical.failed : named.reduce((sum, row) => sum + row.failedTurns, 0);
-  const recoveredTurns = Number.isSafeInteger(logical.recovered) ? logical.recovered : named.reduce((sum, row) => sum + row.recoveredTurns, 0);
-  const hasLifetimeFailures = Number.isSafeInteger(stats.failedRequests);
+  const failedTurns = counterPresent(logical.failed) ? logical.failed : named.reduce((sum, row) => sum + row.failedTurns, 0);
+  const recoveredTurns = counterPresent(logical.recovered) ? logical.recovered : named.reduce((sum, row) => sum + row.recoveredTurns, 0);
+  const hasLifetimeFailures = counterPresent(stats.failedRequests);
   const savings = { ...emptySavings(), ...stats.savings ?? {} };
   return {
-    requests: stats.requests ?? 0,
+    requests: storedCount(stats.requests),
     requestFailures: hasLifetimeFailures ? stats.failedRequests : physicalFailed,
     requestFailuresEstimated: stats.failedRequestsEstimated === true || !hasLifetimeFailures,
     logicalEstimated: logical.estimated === true,
@@ -858,7 +868,7 @@ function buildStats(stats, catalog) {
     recoveredTurns,
     days: series,
     models: named,
-    samples: (stats.samples ?? []).slice(-200),
+    samples: Array.isArray(stats.samples) ? stats.samples.filter(isStoredRow).slice(-200) : [],
     // What the token savers measured. The percentage is computed here, from the
     // same bytes the rows above counted, so the panel never has to derive a rate
     // from two numbers that were rounded separately.

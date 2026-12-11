@@ -19,9 +19,9 @@
 </div>
 
 <div align="center">
-  <img src="docs/images/qq-group-1070120658.jpg" alt="QR code for OFM技术交流[20] (QQ group: 1070120658)" width="220">
+  <img src="docs/images/qq-group-1073656316.jpg" alt="QR code for OFM技术交流[3群] (QQ group: 1073656316)" width="220">
   <br>
-  <b>QQ group: 1070120658 (OFM技术交流[20])</b>
+  <b>QQ group: 1073656316 (OFM技术交流[3群])</b>
   <br>
   Scan the QR code to join, discuss the plugin, report issues and share tips.
 </div>
@@ -145,7 +145,7 @@ The bare name `dsh-our-free-model` on npm is packaged by a third party and does 
 When the host restricts `link:` dependencies or junctions, install a tarball built from audited source into the profile: put the package in `<DSH_HOME>/profiles/<profile>/vendor/`, point the profile's `package.json` dependencies at it, and append `dsh-our-free-model` to `dsh.profile.bundles`.
 
 ```json
-"dsh-our-free-model": "file:./vendor/dsh-our-free-model-3.0.1.tgz"
+"dsh-our-free-model": "file:./vendor/dsh-our-free-model-3.0.3.tgz"
 ```
 
 The filename version follows this repository's `package.json`; do not substitute a same-named npm registry version. Full steps and caveats are in the [install notes](docs/install.md#手工安装本地-tarball).
