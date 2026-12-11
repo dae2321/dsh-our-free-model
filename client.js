@@ -747,6 +747,11 @@ window.__ModuleLoader__.load({
         'chan.model.freeOnly': '开启免费，关闭收费',
         'chan.model.freeOnlyHint': '在对话模型选择中开启标有免费额度的模型，关闭已知收费模型，保留计费未知模型的原有设置',
         'chan.model.enabledCount': '已开启 {enabled}/{total}',
+        'chan.model.maxContext': '更大上下文（Max）',
+        'chan.model.maxContextHint': '仅远端标记支持 Max 的模型可使用最多 100 万 token。开启后会大幅推迟上下文压缩，长对话每轮会发送更多 token，积分消耗也会明显增加。',
+        'chan.model.maxContextEnv': '当前设置由环境变量 DSH_TRAE_MAX_MODE 控制。',
+        'chan.model.maxContextReadFailed': '无法读取 Max 设置。请重新打开模型设置后重试。',
+        'chan.model.maxContextWriteFailed': '无法保存 Max 设置。请重试。',
         'chan.model.allScope': '仅操作当前渠道的全部模型',
         'chan.model.snapshot': '模型来源：静态目录快照（{date}）。模型、倍率及免费状态可能已过期，仅供参考，不代表当前价格或实际扣费。',
         'chan.model.refreshUnavailable': '远端目录刷新暂不可用：尚无已验证且获授权的目录请求契约。刷新账号、余额或签到不会更新此快照。请在 Qoder 官方客户端核对当前模型和价格。',
@@ -917,7 +922,14 @@ window.__ModuleLoader__.load({
         'engine.active': '当前版本',
         'engine.previous': '可回滚版本',
         'engine.trustVerified': '签名已由受信密钥验证',
-        'engine.trustMissing': '当前宿主尚未配置经审核的官方受信签名密钥；下载文件不会被运行。',
+        'engine.trustMissing': '缺少工作台签名校验所需的公钥。请更新 OFM 或联系维护者。',
+        'engine.signatureInvalid': '工作台签名校验失败。请更新 OFM 或联系维护者。',
+        'engine.posixToolsUnavailable': '系统无法核对工作台进程或端口。请检查系统工具是否可用后重试。',
+        'engine.posixPortOwnership': '无法确认工作台接管了两个仅限本机访问的端口。请重试启动。',
+        'engine.posixProfileUnsafe': '工作台目录或权限不符合要求。请检查 OFM 私有数据目录。',
+        'engine.launcherDigestMismatch': '工作台程序在启动前校验失败。请重新下载该版本。',
+        'engine.stopUnconfirmed': '仍无法确认工作台进程全部退出且端口已释放。请重试停用。',
+        'engine.retryStop': '重试停用',
         'engine.launcherMissing': '当前宿主尚未配置经审核的工作台运行器，暂时无法启动。',
         'engine.notReady': '工作台尚不可运行',
         'engine.bytesOnly': '安装文件已就绪，工作台尚未运行',
@@ -1889,6 +1901,11 @@ window.__ModuleLoader__.load({
         'chan.model.freeOnly': 'Show free, hide paid',
         'chan.model.freeOnlyHint': 'Show models marked as having a free quota in the chat model picker. Hide confirmed paid models and preserve the settings for models with unknown pricing.',
         'chan.model.enabledCount': 'Shown {enabled}/{total}',
+        'chan.model.maxContext': 'Larger context (Max)',
+        'chan.model.maxContextHint': 'Only models marked as Max-capable by TRAE can use up to 1 million tokens. Max delays context compression and substantially increases token and credit use per turn in long conversations.',
+        'chan.model.maxContextEnv': 'The DSH_TRAE_MAX_MODE environment variable controls this setting.',
+        'chan.model.maxContextReadFailed': 'Could not load the Max setting. Reopen model settings to try again.',
+        'chan.model.maxContextWriteFailed': 'Could not save the Max setting. Try again.',
         'chan.model.allScope': 'Apply to all models in this channel only',
         'chan.model.snapshot': 'Model source: static catalog snapshot ({date}). Models, multipliers and free status may be outdated; reference only, not current prices or actual charges.',
         'chan.model.refreshUnavailable': 'Remote catalog refresh is unavailable: a verified, authorized catalog request contract is missing. Refreshing accounts, balances or check-in does not update this snapshot. Check current models and prices in the official Qoder client.',
@@ -2059,7 +2076,14 @@ window.__ModuleLoader__.load({
         'engine.active': 'Current version',
         'engine.previous': 'Rollback version',
         'engine.trustVerified': 'Signature verified with a trusted key',
-        'engine.trustMissing': 'This host has no reviewed official signing key configured. Downloaded files will not be run.',
+        'engine.trustMissing': 'The public key needed to verify the workbench signature is missing. Update OFM or contact the maintainer.',
+        'engine.signatureInvalid': 'Workbench signature verification failed. Update OFM or contact the maintainer.',
+        'engine.posixToolsUnavailable': 'The system could not inspect the workbench processes or ports. Check that the system tools are available and retry.',
+        'engine.posixPortOwnership': 'Could not verify that the workbench owns both local-only ports. Try starting it again.',
+        'engine.posixProfileUnsafe': 'The workbench directories or permissions are unsafe. Check the private OFM data directory.',
+        'engine.launcherDigestMismatch': 'The workbench executable failed its pre-launch check. Download this version again.',
+        'engine.stopUnconfirmed': 'Some workbench processes or ports may still be active. Retry stopping the workbench.',
+        'engine.retryStop': 'Retry stopping',
         'engine.launcherMissing': 'This host has no reviewed workbench launcher configured and cannot start it yet.',
         'engine.notReady': 'Workbench is not ready to run',
         'engine.bytesOnly': 'Installed files are ready; workbench is not running',
@@ -3031,6 +3055,11 @@ window.__ModuleLoader__.load({
         'chan.model.freeOnly': 'Показать бесплатные, скрыть платные',
         'chan.model.freeOnlyHint': 'Показать в списке моделей чата модели с бесплатной квотой, скрыть модели с подтверждённой платной тарификацией и сохранить настройки моделей с неизвестной стоимостью.',
         'chan.model.enabledCount': 'Показано {enabled}/{total}',
+        'chan.model.maxContext': 'Увеличенный контекст (Max)',
+        'chan.model.maxContextHint': 'До 1 млн токенов доступно только для моделей, у которых TRAE указал поддержку Max. Режим откладывает сжатие контекста и заметно увеличивает расход токенов и кредитов за ход в длинных диалогах.',
+        'chan.model.maxContextEnv': 'Эта настройка управляется переменной среды DSH_TRAE_MAX_MODE.',
+        'chan.model.maxContextReadFailed': 'Не удалось загрузить настройку Max. Откройте настройки моделей заново.',
+        'chan.model.maxContextWriteFailed': 'Не удалось сохранить настройку Max. Повторите попытку.',
         'chan.model.allScope': 'Применить ко всем моделям этого канала',
         'chan.model.snapshot': 'Источник моделей: статический снимок каталога ({date}). Модели, множители и бесплатный статус могли устареть — это справка, а не текущие цены и не фактические списания.',
         'chan.model.refreshUnavailable': 'Удалённое обновление каталога недоступно: нет проверенного и разрешённого контракта запроса каталога. Обновление аккаунтов, балансов и отметок этот снимок не меняет. Актуальные модели и цены смотрите в официальном клиенте Qoder.',
@@ -3201,7 +3230,14 @@ window.__ModuleLoader__.load({
         'engine.active': 'Текущая версия',
         'engine.previous': 'Версия для отката',
         'engine.trustVerified': 'Подпись проверена доверенным ключом',
-        'engine.trustMissing': 'На этом хосте не настроен проверенный официальный ключ подписи. Скачанные файлы не будут запущены.',
+        'engine.trustMissing': 'Отсутствует открытый ключ для проверки подписи рабочей области. Обновите OFM или обратитесь к сопровождающему проекта.',
+        'engine.signatureInvalid': 'Не удалось проверить подпись рабочей области. Обновите OFM или обратитесь к сопровождающему проекта.',
+        'engine.posixToolsUnavailable': 'Система не смогла проверить процессы или порты рабочей области. Проверьте доступность системных утилит и повторите попытку.',
+        'engine.posixPortOwnership': 'Не удалось подтвердить, что оба локальных порта принадлежат рабочей области. Повторите запуск.',
+        'engine.posixProfileUnsafe': 'Каталоги или права доступа рабочей области небезопасны. Проверьте закрытый каталог данных OFM.',
+        'engine.launcherDigestMismatch': 'Исполняемый файл рабочей области не прошёл проверку перед запуском. Скачайте эту версию заново.',
+        'engine.stopUnconfirmed': 'Некоторые процессы или порты рабочей области могут оставаться активными. Повторите остановку.',
+        'engine.retryStop': 'Повторить остановку',
         'engine.launcherMissing': 'На этом хосте не настроено проверенное средство запуска рабочей области, поэтому запустить её пока нельзя.',
         'engine.notReady': 'Рабочая область не готова к запуску',
         'engine.bytesOnly': 'Файлы установлены; рабочая область не запущена',
@@ -8383,6 +8419,56 @@ window.__ModuleLoader__.load({
       return ago(entry.expiresAt, t.locale)
     }
 
+    function TraeMaxContextControl({ rpc, t, disabled }) {
+      const [preference, setPreference] = useState(null)
+      const [saving, setSaving] = useState(false)
+      const [failure, setFailure] = useState('')
+      const current = useRef(null)
+      const accept = value => {
+        if (typeof value?.on !== 'boolean' || typeof value.overriddenByEnv !== 'boolean') throw new Error('bad-answer')
+        setPreference(value)
+      }
+
+      useEffect(() => {
+        const owner = { rpc, pending: false }
+        current.current = owner
+        setPreference(null); setSaving(false); setFailure('')
+        if (rpc) {
+          void rpc('model.getMaxContext', { provider: 'trae' }).then(value => {
+            if (current.current === owner) accept(value)
+          }).catch(() => {
+            if (current.current === owner) setFailure('read')
+          })
+        }
+        return () => { current.current = null }
+      }, [rpc])
+
+      const unavailable = disabled || !rpc || current.current?.rpc !== rpc || !preference || preference.overriddenByEnv
+      const toggle = async () => {
+        const owner = current.current
+        if (unavailable || owner?.rpc !== rpc || owner.pending) return
+        const next = !preference.on
+        owner.pending = true
+        setPreference({ ...preference, on: next }); setSaving(true); setFailure('')
+        try {
+          const value = await rpc('model.setMaxContext', { provider: 'trae', on: next })
+          if (current.current === owner) accept(value)
+        } catch {
+          if (current.current === owner) { setPreference(preference); setFailure('write') }
+        } finally {
+          owner.pending = false
+          if (current.current === owner) setSaving(false)
+        }
+      }
+
+      return h('div', null,
+        h(Switch, { checked: preference?.on === true, disabled: unavailable || saving, label: t('chan.model.maxContext'), onChange: toggle }),
+        h('p', { className: 'ofm_note' }, t('chan.model.maxContextHint')),
+        preference?.overriddenByEnv ? h('p', { className: 'ofm_note' }, t('chan.model.maxContextEnv')) : null,
+        failure ? h('p', { className: 'ofm_note', role: 'alert' },
+          failure === 'read' ? t('chan.model.maxContextReadFailed') : t('chan.model.maxContextWriteFailed')) : null)
+    }
+
     function ChannelCard(props) {
       const { channel, status, rpc, t, onError, onChanged, compact = false, pending = false } = props
       const display = channelDisplay(channel, t)
@@ -8969,6 +9055,7 @@ window.__ModuleLoader__.load({
                     }, t('chan.act.delete'))))
               }))) : null,
         open === 'models' ? h('div', { className: 'ofm_chanfold' },
+          channel.id === 'trae' ? h(TraeMaxContextControl, { rpc, t, disabled: busy !== '' }) : null,
           snapshotDate ? h('p', { className: 'ofm_note', role: 'status' }, t('chan.model.refreshUnavailable'))
             : liveCatalog ? h('p', { className: 'ofm_note', role: 'status', 'data-model-catalog': 'live' }, t('chan.model.liveNote'))
               : null,
@@ -11351,11 +11438,26 @@ window.__ModuleLoader__.load({
       const ready = status?.ready === true && readiness?.state === 'READY'
       const state = ready ? 'ready' : 'idle'
       const working = busy !== '' || ['checking', 'downloading', 'verifying', 'installing', 'starting', 'rolling-back', 'stopping'].includes(status?.state)
+      const cleanupRequired = status?.error === 'MAGPIE_STOP_UNCONFIRMED'
       const accept = value => {
         if (!value || !value.status || typeof value.status !== 'object' || !Array.isArray(value.versions) || !value.readiness || typeof value.readiness !== 'object') throw new Error('MAGPIE_RESPONSE_INVALID')
         setSnapshot(value)
       }
-      const report = (cause, source = 'operation') => setError({ key: cause?.status === 404 || cause?.status === 405 || /\b40[45]\b|not found/i.test(String(cause?.message)) ? 'engine.hostMissing' : 'engine.requestFailed', detail: String(cause?.message ?? cause).slice(0, 240), source })
+      const report = (cause, source = 'operation') => {
+        const hostMissing = cause?.status === 404 || cause?.status === 405 || /\b40[45]\b|not found/i.test(String(cause?.message))
+        setError({ key: hostMissing ? 'engine.hostMissing' : 'engine.requestFailed', detail: String(cause?.message ?? cause).slice(0, 240), source })
+      }
+      const failureHint = code => {
+        if (code === 'MAGPIE_SIGNATURE_INVALID') return t('engine.signatureInvalid')
+        if (code === 'MAGPIE_SIGNATURE_TRUST_MISSING') return t('engine.trustMissing')
+        if (code === 'MAGPIE_POSIX_TOOLS_UNAVAILABLE') return t('engine.posixToolsUnavailable')
+        if (code === 'MAGPIE_POSIX_PORT_OWNERSHIP') return t('engine.posixPortOwnership')
+        if (code === 'MAGPIE_POSIX_PROFILE_UNSAFE') return t('engine.posixProfileUnsafe')
+        if (code === 'MAGPIE_LAUNCHER_DIGEST_MISMATCH') return t('engine.launcherDigestMismatch')
+        if (code === 'MAGPIE_STOP_UNCONFIRMED') return t('engine.stopUnconfirmed')
+        return null
+      }
+      const reasonLabel = code => failureHint(code) ?? h('code', null, code)
       const reload = useCallback(async () => {
         if (!alive.current || pending.current) return
         pending.current = true
@@ -11518,14 +11620,13 @@ window.__ModuleLoader__.load({
           status?.state ? h('code', null, status.state) : null),
         h('p', { className: 'ofm_note' }, t('engine.optionalHint')),
         h('p', { className: 'ofm_note' }, t('engine.source'), ': ', h('a', { href: official, target: '_blank', rel: 'noopener noreferrer' }, official)),
-        readiness?.reason ? h('p', { className: 'ofm_note ofm_optionalreason' }, h('code', null, readiness.reason)) : null,
-        readiness?.reason === 'MAGPIE_SIGNATURE_TRUST_MISSING' ? h('p', { className: 'ofm_note' }, t('engine.trustMissing'))
-          : readiness?.reason === 'MAGPIE_LAUNCHER_MISSING' ? h('p', { className: 'ofm_note' }, t('engine.launcherMissing')) : null,
-        status?.error && status.error !== readiness?.reason ? h('p', { className: 'ofm_note' }, h('code', null, status.error)) : null,
+        readiness?.reason ? h('p', { className: 'ofm_note ofm_optionalreason' }, reasonLabel(readiness.reason)) : null,
+        readiness?.reason === 'MAGPIE_LAUNCHER_MISSING' ? h('p', { className: 'ofm_note' }, t('engine.launcherMissing')) : null,
+        status?.error && status.error !== readiness?.reason ? h('p', { className: 'ofm_note' }, reasonLabel(status.error)) : null,
         h('div', { className: 'ofm_row' },
           h(Button, { kind: 'primary', disabled: working || !snapshot, busy: busy === 'check', onClick: () => void dispatch('check', { action: 'download' }) }, t('engine.check')),
           h(Button, { disabled: loading, onClick: () => void reload() }, t('engine.refreshStatus')),
-          status?.enabled ? h(Button, { disabled: working, busy: busy === 'disable', onClick: () => void dispatch('disable') }, t('engine.disable')) : null,
+          status?.enabled || cleanupRequired ? h(Button, { disabled: working, busy: busy === 'disable', onClick: () => void dispatch('disable') }, cleanupRequired ? t('engine.retryStop') : t('engine.disable')) : null,
           working ? h(Button, { disabled: cancelling, busy: cancelling, onClick: () => void cancelOperation() }, t('engine.cancelOperation')) : null),
         h('p', { className: 'ofm_note' }, t('engine.checkHint')),
         working && progress ? h('div', { className: 'ofm_optionalprogress', role: 'status' },
@@ -11545,10 +11646,10 @@ window.__ModuleLoader__.load({
         versions.length === 0 ? h('div', { className: 'ofm_engineempty' }, h('p', { className: 'ofm_note' }, t('engine.noVersions'))) : h('div', { className: 'ofm_optionalversions' }, versions.map(version => h('article', { className: 'ofm_panel', key: version.id, 'aria-label': version.version },
           h('div', { className: 'ofm_row' }, h('strong', null, version.version), version.id === status.active ? h(Pill, null, t('engine.active')) : null, version.id === status.previous ? h(Pill, null, t('engine.previous')) : null),
           h('p', { className: 'ofm_note' }, version.platform, version.size ? ' · ' + bytes(version.size) : ''),
-          h('p', { className: 'ofm_note ofm_optionalreason' }, version.signature?.state === 'VERIFIED' ? t('engine.trustVerified') : h('code', null, version.error ?? version.signature?.reason ?? version.readiness)),
+          h('p', { className: 'ofm_note ofm_optionalreason' }, version.signature?.state === 'VERIFIED' ? t('engine.trustVerified') : reasonLabel(version.error ?? version.signature?.reason ?? version.readiness)),
           h('div', { className: 'ofm_row' },
-            h(Button, { title: t('engine.start'), disabled: working || version.bytesReady !== true || version.signature?.state !== 'VERIFIED' || readiness?.reason === 'MAGPIE_LAUNCHER_MISSING' || (ready && version.id === status.active), busy: busy === 'enable', onClick: () => void dispatch('enable', { version: version.id }) }, t('engine.enable')),
-            version.id === status.previous ? h(Button, { disabled: working || version.bytesReady !== true || version.signature?.state !== 'VERIFIED' || readiness?.reason === 'MAGPIE_LAUNCHER_MISSING', onClick: () => void dispatch('rollback', { version: version.id }) }, t('engine.rollback')) : null,
+            h(Button, { title: t('engine.start'), disabled: working || cleanupRequired || version.bytesReady !== true || version.signature?.state !== 'VERIFIED' || readiness?.reason === 'MAGPIE_LAUNCHER_MISSING' || (ready && version.id === status.active), busy: busy === 'enable', onClick: () => void dispatch('enable', { version: version.id }) }, t('engine.enable')),
+            version.id === status.previous ? h(Button, { disabled: working || cleanupRequired || version.bytesReady !== true || version.signature?.state !== 'VERIFIED' || readiness?.reason === 'MAGPIE_LAUNCHER_MISSING', onClick: () => void dispatch('rollback', { version: version.id }) }, t('engine.rollback')) : null,
             h(Button, { disabled: working, onClick: () => { setRemoving(version.id); setPurgeData(false) } }, t('engine.remove'))),
           removing === version.id ? h('div', { className: 'ofm_callout', role: 'group', 'aria-label': t('engine.removeHint') },
             h('p', null, t('engine.removeHint')),
@@ -11556,10 +11657,12 @@ window.__ModuleLoader__.load({
             h('div', { className: 'ofm_row' },
               h(Button, { disabled: working, busy: busy === 'remove', onClick: () => void dispatch('remove', { version: version.id, purgeData }) }, t('engine.confirmRemove')),
               h(Button, { disabled: working, onClick: () => setRemoving(null) }, t('engine.cancel')))) : null))))
+      const localizedError = failureHint(error?.detail)
       const content = h(Fragment, null,
         toolbar,
-        error ? h('div', { className: 'ofm_callout ofm_error', role: 'alert' }, error.key === 'engine.hostMissing' ? t('engine.hostMissing') : error.key === 'engine.failed' ? t('engine.failed') : t('engine.requestFailed'),
-          error.detail ? h('div', null, error.detail) : null) : null,
+        error ? h('div', { className: 'ofm_callout ofm_error', role: 'alert' },
+          localizedError ?? (error.key === 'engine.hostMissing' ? t('engine.hostMissing') : error.key === 'engine.failed' ? t('engine.failed') : t('engine.requestFailed')),
+          !localizedError && error.detail ? h('div', null, error.detail) : null) : null,
         h('div', { className: 'ofm_optionalbody' },
         loading && !snapshot ? h('p', { className: 'ofm_note', role: 'status' }, t('engine.loading')) : null,
         h('details', { className: 'ofm_optionalmanage', open: !ready || working || validPlan || Boolean(removing) }, h('summary', null, t('engine.optional')), controls),

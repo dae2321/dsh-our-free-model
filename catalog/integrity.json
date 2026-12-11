@@ -1,5 +1,5 @@
 {
-  "version": "3.0.3",
+  "version": "3.0.4",
   "algorithm": "sha256",
   "files": [
     {
@@ -14,8 +14,8 @@
     },
     {
       "path": "client.js",
-      "size": 981421,
-      "sha256": "aaaee47e2b1d3e78de1837549928d4474669c12f9dcf41d3608ecd7f905be805"
+      "size": 989924,
+      "sha256": "1cd6388179988ee79012b7dc73abe726ab752d5b2700de8e5ff3ad4947a0c702"
     },
     {
       "path": "cordis.patch.yml",
@@ -50,7 +50,7 @@
     {
       "path": "package.json",
       "size": 6246,
-      "sha256": "88065e2e348a995d1d77183233adb2cc0e1ae0beb69962c6d4cd75cb884ea13b"
+      "sha256": "5da787041b206c90d394a304a85b0ffd40d9f9873d3cc26eb47846cb44066ce4"
     },
     {
       "path": "packages/plugin-sdk/generated/all-manifests.schema.json",
@@ -194,8 +194,8 @@
     },
     {
       "path": "src/eac.js",
-      "size": 24990,
-      "sha256": "7ff5fbf987075808b20ecca9569218d93df1c00a31437a9abc60864c17fad547"
+      "size": 25690,
+      "sha256": "51fb4bf38565e9c7c39e0d931605474d6e6ede044549b1c5b66585b6d0da439a"
     },
     {
       "path": "src/effort.js",
@@ -204,8 +204,8 @@
     },
     {
       "path": "src/egress.js",
-      "size": 67391,
-      "sha256": "c837e80310711d4b37c23464f7b9149f38ddfec89960f149000c09ff253889e6"
+      "size": 67604,
+      "sha256": "4a7df34d61c6b630bc2f1cf0af98f5a1998dc289d7bac374a0473b2535d5357e"
     },
     {
       "path": "src/engine-payload.js",
@@ -269,8 +269,8 @@
     },
     {
       "path": "src/magpie/launcher-worker.mjs",
-      "size": 9262,
-      "sha256": "70d0ad50619bb0347d8c5e6b5feb7449389932ad9aabd4fd458e97847f26a292"
+      "size": 10276,
+      "sha256": "c284afafc70ebcd7c6e4352aab82d56dd3712ac3ac69654ed62e1525eb66739c"
     },
     {
       "path": "src/magpie/LICENSE.magpie",
@@ -413,6 +413,11 @@
       "sha256": "860051857fd9f1cf491143c0dfc9d81cc0b4bbf76d6d0a3bdcee7fdb5470d280"
     },
     {
+      "path": "src/plugin-platform/dist/chunk-B4JWYLIT.mjs",
+      "size": 20161,
+      "sha256": "310c9b3e148c36f7be08430e9b296d9f7f32a29af58d0d106c60ad0adcda24a6"
+    },
+    {
       "path": "src/plugin-platform/dist/chunk-DVOGKEEZ.mjs",
       "size": 41611,
       "sha256": "0b242f2744c0282cc0c3ada8b665d83943d31e330a060a4b86b28a58e4ee9448"
@@ -439,13 +444,18 @@
     },
     {
       "path": "src/plugin-platform/dist/host.mjs",
-      "size": 572140,
-      "sha256": "aa7e308f48ec8cdf4f4ff3c5f1f80317a6ea126b9a9577b33db12a345bb922a5"
+      "size": 560986,
+      "sha256": "327454d428dbca06dce5413c6e467deb66de9edbd00c28abf4b57f531b757b59"
     },
     {
       "path": "src/plugin-platform/dist/loader.mjs",
       "size": 297,
       "sha256": "0ccdbaba26880d9150f09ad4b59f591de0558340d7bae25cb53f1ea56f0a65b6"
+    },
+    {
+      "path": "src/plugin-platform/dist/magpie-posix.mjs",
+      "size": 32148,
+      "sha256": "bde13b4dc1b188e0351e7dc610ea457d299df5ed5f16f5b043cd314dd3c26fa7"
     },
     {
       "path": "src/plugin-platform/dist/rpc.mjs",
@@ -704,8 +714,8 @@
     },
     {
       "path": "vendor/channel-pack/pack.js",
-      "size": 2907747,
-      "sha256": "b2cb92d2f69a2d3dbe6c4986c20efbd440bdf1edc02ddb89721065972dbb3120"
+      "size": 2909767,
+      "sha256": "e592a9c5af04f3e54b197e1aee1225671ea278909a4dbf6682a4ab8bccce86c7"
     },
     {
       "path": "vendor/channel-pack/qoder-auth-wasm.wasm",
