@@ -19,9 +19,9 @@
 </div>
 
 <div align="center">
-  <img src="docs/images/qq-group-1073656316.jpg" alt="QR code for OFM技术交流[3群] (QQ group: 1073656316)" width="220">
+  <img src="docs/images/qq-group-571344798.png" alt="QR code for OFM技术交流[4群] (QQ group: 571344798)" width="220">
   <br>
-  <b>QQ group: 1073656316 (OFM技术交流[3群])</b>
+  <b>QQ group: 571344798 (OFM技术交流[4群])</b>
   <br>
   Scan the QR code to join, discuss the plugin, report issues and share tips.
 </div>
@@ -127,6 +127,21 @@ dsh plugin --profile web add /absolute/path/dsh-our-free-model
 ```
 
 Restart the app once afterwards, and pass the profile name you actually use. A desktop (Electron) profile is managed exclusively by the desktop application; use its own plugin manager in that case.
+
+### Install through the DSH plugin market
+
+In DSH, open **Discover → Settings → Plugin indexes** and add either source.
+
+- Git `git+https://github.com/Ebony-Vinyl/dsh-our-free-model.git?path=market%2Findex.json`
+- JSON `https://cdn.jsdelivr.net/gh/Ebony-Vinyl/dsh-our-free-model@main/market/index.json`
+
+Save the settings, refresh Discover and search for **Our Free Model**. Check that the package name is `@ebony-vinyl/dsh-our-free-model` and select **Install**. DSH selects the latest stable version compatible with your host.
+
+You can also install 3.1.0 directly from the command line.
+
+```sh
+dsh plugin add @ebony-vinyl/dsh-our-free-model@3.1.0
+```
 
 ### Install from npm
 
