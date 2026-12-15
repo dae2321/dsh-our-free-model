@@ -61,6 +61,7 @@ const sourceFiles = [
   'src/canonical-json.js',
   'src/registry-locators.js',
   'src/plugin-platform/production-config.mjs',
+  'src/plugin-platform/windows-powershell.mjs',
   'src/plugin-platform/sources/security.mjs',
   ...['index', 'vault', 'security', 'errors'].map(name => `src/plugin-platform/auth/${name}.mjs`),
   // Local Hub consumes the existing raw helper authority, not another bundled
@@ -86,6 +87,8 @@ const sourceFiles = [
   'src/semver.js',
   'src/providers/index.js',
   'src/providers/registry.json',
+  // embeddings-forward reads this file at runtime, outside the module import graph.
+  'src/providers/nvidia-capabilities.json',
   'src/route/classify.js',
   ...['index', 'inject', 'prompts'].map(name => `src/token-saver/${name}.js`),
   ...['index', 'constants', 'autodetect', 'applyFilter', 'hitLine', 'registry']
