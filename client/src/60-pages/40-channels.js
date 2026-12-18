@@ -23,7 +23,7 @@
       { id: 'cline', name: 'Cline', org: 'Cline', accent: '#5B5BD6', note: 'Cline 账号免费额度', login: 'browser' },
       { id: 'loomy', name: 'Loomy', org: '讯飞', accent: '#2F6BFF', note: '微信扫码，或短信验证码备用', login: 'browser+sms' },
       { id: 'raccoon', name: 'Raccoon', org: '商汤', accent: '#00A6A6', note: '手机号登录', login: 'browser' },
-      { id: 'minimax', name: 'MiniMax Code', org: 'MiniMax · minimax.cn', accent: '#E4007F', note: '国内站端点：设备码 + PKCE，每日签到', login: 'browser' },
+      { id: 'minimax', name: 'MiniMax Code', org: 'MiniMax · minimax.cn', accent: '#E4007F', note: '设备码 + PKCE，每日签到', login: 'browser' },
       { id: 'minimaxintl', name: 'MiniMax Code 国际版', org: 'MiniMax · minimax.io', accent: '#C13584', note: '国际站端点：独立账号与积分', login: 'browser' },
       { id: 'zcode', name: 'ZCode', org: '智谱', accent: '#3B6EF6', note: '浏览器登录（需本机可开浏览器）', login: 'browser' },
       { id: 'gemini', name: 'Gemini', org: 'Google Code Assist', accent: '#4285F4', note: '本地回调 OAuth 免费线', login: 'browser' },
