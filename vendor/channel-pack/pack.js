@@ -37372,14 +37372,13 @@ function traeCacheReadTokens(usage) {
   if (typeof openai === "number" && openai > 0) return openai;
   return 0;
 }
-function isCompleteJsonObject(raw) {
-  const trimmed = raw.trim();
-  if (trimmed.length === 0) return false;
+function parseCompleteJsonObject(raw) {
+  if (raw.trim().length === 0) return void 0;
   try {
-    const parsed = JSON.parse(trimmed);
-    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed);
+    const parsed = JSON.parse(raw);
+    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? parsed : void 0;
   } catch {
-    return false;
+    return void 0;
   }
 }
 function traeDisplayName(model) {
@@ -37929,6 +37928,7 @@ var TraeAdapter = class extends LlmAdapter3 {
     const toolIds = /* @__PURE__ */ new Map();
     let buffer = "";
     let streamEnded = false;
+    let explicitlyEndedWithoutReason = false;
     let eofReached = false;
     let finishReason2;
     let usageFact;
@@ -37976,7 +37976,9 @@ var TraeAdapter = class extends LlmAdapter3 {
               const rawData = currentData;
               currentEvent = "";
               currentData = "";
-              if (isEofTail && rawEvent.trim() === "done" && !isCompleteJsonObject(rawData)) {
+              const isDone = rawEvent.trim() === "done";
+              const doneData = isDone ? parseCompleteJsonObject(rawData) : void 0;
+              if (isEofTail && isDone && doneData === void 0) {
                 sawAnyUpstreamEvent = true;
                 continue;
               }
@@ -38098,6 +38100,7 @@ var TraeAdapter = class extends LlmAdapter3 {
                   if (ev.finishReason !== void 0) {
                     finishReason2 = ev.finishReason;
                   }
+                  explicitlyEndedWithoutReason = doneData === void 0 && rawData.trim() === "" || doneData !== void 0 && !Object.hasOwn(doneData, "finish_reason");
                   streamEnded = true;
                   break;
                 case "error": {
@@ -38225,6 +38228,14 @@ var TraeAdapter = class extends LlmAdapter3 {
         cacheRead = delta?.cacheReadTokens ?? 0;
       }
       yield usageWithCacheRead(usageFact, cacheRead);
+    }
+    if (options.model === "deepseek-v4.1-flash-1214" && (finishReason2 === "stop" || finishReason2 === void 0 && explicitlyEndedWithoutReason) && reason.kind === "stop" && blockCount > 0 && !emittedProse && toolOrder.length === 0) {
+      options.signal?.throwIfAborted();
+      yield { type: "finish", reason: { kind: "error", failure: {
+        code: "TRAE_REASONING_ONLY",
+        message: "TRAE \u5DF2\u7ED3\u675F\u56DE\u590D\uFF0C\u4F46\u53EA\u8FD4\u56DE\u4E86\u601D\u8003\u5185\u5BB9\uFF0C\u6CA1\u6709\u6B63\u6587\u6216\u5DE5\u5177\u8C03\u7528\u3002"
+      } } };
+      return;
     }
     yield { type: "finish", reason: resolveEmptyResponseReason(reason, blockCount) };
   }
