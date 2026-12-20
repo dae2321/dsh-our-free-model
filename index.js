@@ -651,11 +651,27 @@ export function apply(ctx, config) {
   let nativeModels
   let nativeModelTraeMaxContext
   const readNativeTraeMaxContext = () => readTraeMaxContextPreference(resolveTraeMaxContextHome(ctx, home))
+  let nativePreferenceRefreshing
   const refreshNativeModelsForTraePreference = async () => {
-    if (!nativeModels) return
+    if (!nativeModels || disposed) return
+    if (nativePreferenceRefreshing) return nativePreferenceRefreshing
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      if (readNativeTraeMaxContext() === nativeModelTraeMaxContext) return
-      await nativeModels.refresh()
+      const wanted = readNativeTraeMaxContext()
+      if (wanted === nativeModelTraeMaxContext) return
+      nativePreferenceRefreshing = nativeModels.refresh()
+      try {
+        await nativePreferenceRefreshing
+        // Local fix for the 3.1.5 host busy-loop: nativeModels.refresh() always
+        // fires onChanged → syncAggregateCatalog → llm/adapters-updated, which
+        // re-enters this function. When no TRAE account causes models.list to be
+        // dispatched, the wrapper's onModelPreference callback never records the
+        // applied value, so nativeModelTraeMaxContext stays undefined and the
+        // re-entry loops forever at 100% CPU. Record the applied value here and
+        // coalesce concurrent refreshes so the event storm terminates.
+        nativeModelTraeMaxContext = wanted
+      } finally {
+        nativePreferenceRefreshing = undefined
+      }
     }
   }
   const nativeModelProxy = { catalog: () => nativeModels?.catalog() ?? [], handles: id => nativeModels?.handles(id) === true, complete: (...args) => nativeModels.complete(...args) }
