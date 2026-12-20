@@ -22,8 +22,10 @@ export function pausedHubForStorageError(error) {
   return code ? Object.freeze({ code, handleRequest: createHubApi({ unavailable: code }) }) : null
 }
 
-export async function createLocalHub({ dataDir, factories, ports = {}, createServices, serviceOptions, logger = console, clock = Date.now, store: suppliedStore, onStartupStage } = {}) {
+export async function createLocalHub({ dataDir, factories, ports = {}, createServices, serviceOptions, logger = console, clock = Date.now, store: suppliedStore, startupSignal, onStartupStage } = {}) {
   const controller = new AbortController()
+  const cancelStartup = () => controller.abort()
+  startupSignal?.throwIfAborted()
   onStartupStage?.('LOCAL_HUB_STORAGE')
   const store = suppliedStore ?? await openHubStore({ dataDir })
   const events = createEvents({ clock })
@@ -34,6 +36,8 @@ export async function createLocalHub({ dataDir, factories, ports = {}, createSer
   let jobs, registry, hostPorts, services, closing, voiceService, agentMcp, agentVoice, marketModels
   const safeLogger = Object.freeze({ warn: code => logger.warn?.(typeof code === 'string' && /^LH_[A-Z_]+$/.test(code) ? code : 'LH_OPERATION_FAILED') })
   try {
+    startupSignal?.addEventListener('abort', cancelStartup, { once: true })
+    startupSignal?.throwIfAborted()
     onStartupStage?.('LOCAL_HUB_INIT')
     jobs = await createJobs({ store, events, clock })
     const catalogNetwork = createCatalogNetwork({ signal: controller.signal })
@@ -42,6 +46,7 @@ export async function createLocalHub({ dataDir, factories, ports = {}, createSer
     // discovery occurs here, and its private ports never become public DTOs.
     const servicesFactory = createServices ?? (factories ? null : ctx => createHardwareCatalogDownloadsServices(ctx, serviceOptions))
     services = await servicesFactory?.(foundation)
+    startupSignal?.throwIfAborted()
     const verifyExecutable = async record => {
       const verifiers = [ports.verifyExecutable, services?.verifyExecutable, ...(registry?.engines().map(engine => engine.verifyExecutable?.bind(engine)) ?? []), registry?.verifyExecutable?.bind(registry)]
       for (const verify of verifiers) if (typeof verify === 'function' && await verify(record) === true) return true
@@ -60,6 +65,10 @@ export async function createLocalHub({ dataDir, factories, ports = {}, createSer
     const agentVision = createAgentVisionPort({ modelId: ports.agentVisionModelId, catalog: () => admittedCatalog, client: () => registry?.module('llm')?.client })
     const ctx = Object.freeze({
       ...foundation,
+      // Host-only service locator for modules in the same Local Hub. Values
+      // never enter an HTTP DTO; modules use it to compose retrieval, memory,
+      // code review and workflows without importing each other's internals.
+      shared: new Map(),
       downloads: ports.downloads ?? services?.downloads ?? null, catalog: admittedCatalog, hardware: ports.hardware ?? services?.hardware ?? null,
       archive: ports.archive ?? createArchive({ dataDir: store.dataDir, signal: controller.signal }), network: ports.network ?? Object.freeze({ ...catalogNetwork, ...hostPorts.network }), process: ports.process ?? hostPorts.process,
       providers: ports.providers ?? null,
@@ -78,6 +87,7 @@ export async function createLocalHub({ dataDir, factories, ports = {}, createSer
     })
     if (!ports.mcp && typeof ports.agentOrigin === 'function') agentMcp = createAgentMcpMount(ctx, { origin: ports.agentOrigin, resolvePolicy: ports.agentPolicy })
     registry = await createRegistry(ctx, { ...(factories ? { factories } : {}) })
+    startupSignal?.throwIfAborted()
     ports.gateway?.bindRegistry?.(registry)
     async function status() {
       const engines = []
@@ -126,5 +136,7 @@ export async function createLocalHub({ dataDir, factories, ports = {}, createSer
     events.close()
     await store.close().catch(() => {})
     throw error
+  } finally {
+    startupSignal?.removeEventListener('abort', cancelStartup)
   }
 }
