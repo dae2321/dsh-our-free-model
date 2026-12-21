@@ -649,29 +649,31 @@ export function apply(ctx, config) {
     logger.warn?.('our-free-model: private subscription storage is unavailable')
   }
   let nativeModels
-  let nativeModelTraeMaxContext
+  let publishedTraeScan
+  let requestedTraeMaxContext
   const readNativeTraeMaxContext = () => readTraeMaxContextPreference(resolveTraeMaxContextHome(ctx, home))
-  let nativePreferenceRefreshing
   const refreshNativeModelsForTraePreference = async () => {
-    if (!nativeModels || disposed) return
-    if (nativePreferenceRefreshing) return nativePreferenceRefreshing
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      const wanted = readNativeTraeMaxContext()
-      if (wanted === nativeModelTraeMaxContext) return
-      nativePreferenceRefreshing = nativeModels.refresh()
-      try {
-        await nativePreferenceRefreshing
-        // Local fix for the 3.1.5 host busy-loop: nativeModels.refresh() always
-        // fires onChanged → syncAggregateCatalog → llm/adapters-updated, which
-        // re-enters this function. When no TRAE account causes models.list to be
-        // dispatched, the wrapper's onModelPreference callback never records the
-        // applied value, so nativeModelTraeMaxContext stays undefined and the
-        // re-entry loops forever at 100% CPU. Record the applied value here and
-        // coalesce concurrent refreshes so the event storm terminates.
-        nativeModelTraeMaxContext = wanted
-      } finally {
-        nativePreferenceRefreshing = undefined
+    if (disposed || !nativeModels) return
+    const preference = readNativeTraeMaxContext()
+    if (requestedTraeMaxContext !== undefined) {
+      // Keep the latest value even if it changes back while a scan is running.
+      requestedTraeMaxContext = preference
+      return
+    }
+    if (preference === publishedTraeScan?.preference) return
+    requestedTraeMaxContext = preference
+    try {
+      // One retry if we joined an older scan or all TRAE listings failed.
+      // Only a new preference can start another pass after that.
+      let attempts = 0
+      while (!disposed && attempts < 2) {
+        if (requestedTraeMaxContext === publishedTraeScan?.preference && !publishedTraeScan.failed) return
+        const requested = requestedTraeMaxContext
+        await nativeModels.refresh()
+        attempts = requested === requestedTraeMaxContext ? attempts + 1 : 0
       }
+    } finally {
+      requestedTraeMaxContext = undefined
     }
   }
   const nativeModelProxy = { catalog: () => nativeModels?.catalog() ?? [], handles: id => nativeModels?.handles(id) === true, complete: (...args) => nativeModels.complete(...args) }
@@ -715,11 +717,31 @@ export function apply(ctx, config) {
   managementCandidate?.catch(() => {})
   nativeCandidateReady?.then(async candidate => {
     if (candidatePurpose !== 'product' || disposed) return
-    const productCandidate = withTraeMaxContextPreference(candidate, readNativeTraeMaxContext, value => { nativeModelTraeMaxContext = value })
+    let scan
+    const productCandidate = withTraeMaxContextPreference(candidate, method => {
+      if (method !== 'models.list') return readNativeTraeMaxContext()
+      scan.attempted = true
+      return scan.preference
+    }, () => { scan.listed = true })
     // Scopes come from the live runtime, not a boot-time snapshot: installing or
     // disabling a package through the store changes the provider set while the
     // process is up, and the catalog has to follow.
-    nativeModels = createNativeProductModels({ candidate: productCandidate, scopesOf: () => candidate.providerScopes(), stats: stores.stats, logger, onChanged: () => { if (!disposed) modelRuntime.syncAggregateCatalog() } })
+    nativeModels = createNativeProductModels({
+      candidate: productCandidate, stats: stores.stats, logger,
+      scopesOf: () => {
+        // Use one preference across all accounts, including an empty catalog.
+        scan = { preference: readNativeTraeMaxContext(), attempted: false, listed: false }
+        return candidate.providerScopes()
+      },
+      onRefreshed: ({ catalogChanged }) => {
+        if (disposed) return
+        // Announce the first mount and explicit preference transitions even when
+        // no model rows changed. Record the scan before a synchronous host echo.
+        const announce = catalogChanged || publishedTraeScan?.preference !== scan.preference
+        publishedTraeScan = { preference: scan.preference, failed: scan.attempted && !scan.listed }
+        if (announce) modelRuntime.syncAggregateCatalog()
+      },
+    })
     await nativeModels.refresh()
   }).catch(error => logger.warn?.(`our-free-model: isolated native candidate unavailable (${error.code ?? 'CANDIDATE_FAILED'})`))
   extensionHookRuntime = extensions
