@@ -1969,7 +1969,8 @@ async function verifyTraeRawChat(TraeAdapter) {
     if (body.model_name) {
       assert.equal(path, '/api/ide/v2/llm_raw_chat')
       assert.equal(body.config_source, 1)
-      assert.equal(body.conversation_id, sessionId)
+      assert.equal(body.conversation_id, undefined, 'never send conversation_id: upstream 4011 sticks to it')
+      assert.equal(body.session_id, sessionId)
       assert.equal(body.function, 'chat_v3')
       assert.equal(headers.get('x-app-function'), body.function)
       assert.equal(headers.get('x-ide-function'), body.function)

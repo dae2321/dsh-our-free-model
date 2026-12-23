@@ -1759,7 +1759,9 @@ export class TraeAdapter extends LlmAdapter {
     if (rawModel) {
       bodyObj.model_name = rawModel
       bodyObj.config_source = 1
-      if (sessionId) bodyObj.conversation_id = sessionId
+      // ⚠️ 不发送 conversation_id：实测 TRAE 会把 4011 粘在 conversation_id 上，
+      // 一旦某轮 4011，后续同一会话（换号、缩短上下文）都会持续被拒；账单回查
+      // 只依赖下面的 session_id，去掉 conversation_id 后缓存命中不变。
     }
     if (sessionId) bodyObj.session_id = sessionId
     // #1055 用实际 SOLO JSON 的字节限额。文本历史仍由宿主压缩，出站这里只卸载图片。

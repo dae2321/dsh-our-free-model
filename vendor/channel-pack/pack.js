@@ -38694,7 +38694,6 @@ var TraeAdapter = class extends LlmAdapter3 {
     if (rawModel) {
       bodyObj.model_name = rawModel;
       bodyObj.config_source = 1;
-      if (sessionId) bodyObj.conversation_id = sessionId;
     }
     if (sessionId) bodyObj.session_id = sessionId;
     const body = serializeTraeRequestBody(bodyObj, options.purpose, this.options.logger);
