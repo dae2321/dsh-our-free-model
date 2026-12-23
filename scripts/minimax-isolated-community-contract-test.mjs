@@ -407,6 +407,50 @@ try {
   assert.equal(alreadyOutcome.kind, 'already-claimed', 'claim_result=2 stays idempotent')
   assert.equal(alreadyOutcome.message, '今日已签到')
   assert.equal(already.detailReads(), 1)
+
+  // 1406010471：上游账号未开放每日签到（HTTP 200 业务码），识别为明确未开放而非未知/失败。
+  const unavailableStatusCalls = []
+  const unavailableStatus = await fetchMinimaxSigninStatus(
+    { access_token: 'fixture-checkin-unavailable-status' },
+    async input => {
+      const url = new URL(String(input))
+      unavailableStatusCalls.push(url.pathname)
+      if (url.pathname === '/v1/api/user/info') return Response.json({ data: { userInfo: { realUserID: '40004' } } })
+      return Response.json({
+        base_resp: { status_code: 1406010471, status_msg: 'Daily check-in Credits are currently unavailable for this account.' },
+      })
+    },
+  )
+  assert.equal(unavailableStatus?.active, false)
+  assert.equal(unavailableStatus?.checkinUnavailable, true)
+  assert.equal(unavailableStatus?.todayCheckedIn, false)
+  assert.deepEqual(unavailableStatusCalls, ['/v1/api/user/info', '/minimax-cloud/api/v1/signin/status'])
+
+  let unavailableClaimPosts = 0
+  const unavailableClaimOutcome = await claimMinimaxDailyCheckin(
+    { access_token: 'fixture-checkin-unavailable-claim' },
+    async (input, init = {}) => {
+      const url = new URL(String(input))
+      if (url.pathname === '/v1/api/user/info') return Response.json({ data: { userInfo: { realUserID: '40005' } } })
+      if (url.pathname === '/minimax-cloud/api/v1/credit/details') {
+        return Response.json({ base_resp: { status_code: 0 }, total_count: 0, details: [] })
+      }
+      if (url.pathname === '/minimax-cloud/api/v1/signin/claim') {
+        assert.equal(init.method, 'POST')
+        unavailableClaimPosts += 1
+        return Response.json({
+          base_resp: { status_code: 1406010471, status_msg: 'Daily check-in Credits are currently unavailable for this account.' },
+        })
+      }
+      throw new Error(`unexpected fixture request ${url.pathname}`)
+    },
+  )
+  assert.equal(unavailableClaimOutcome.kind, 'inactive')
+  assert.equal(unavailableClaimOutcome.actionRequired, true)
+  assert.equal(unavailableClaimOutcome.coversToday, undefined)
+  assert.match(unavailableClaimOutcome.message, /1406010471/)
+  assert.equal(unavailableClaimPosts, 1)
   console.log('MiniMax device variants and international model request: passed')
   console.log('MiniMax #1335 signing, verification and unconfirmed guard: passed')
+  console.log('MiniMax check-in unavailable (1406010471) contract: passed')
 } finally { hooks.deregister() }

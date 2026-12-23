@@ -398,7 +398,7 @@ export interface RpcCheckinStatusResponse {
   /** 本次确认采用的状态查询时刻（ISO）；没有取得任何账号状态时可省略 */
   checkedAt?: string
   /** 未知时的原因分类（不展示原始错误） */
-  reason?: 'no-accounts' | 'unsupported' | 'status-unavailable'
+  reason?: 'no-accounts' | 'unsupported' | 'status-unavailable' | 'checkin-unavailable'
 }
 
 /** RPC: 一键领取积分请求 */

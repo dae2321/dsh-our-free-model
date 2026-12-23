@@ -181,10 +181,11 @@
       ? t('chan.invalidResponse') : String(error?.message ?? error)
 
     const supportsCheckinStatus = provider => ['qoder', 'qodercn', 'trae', 'minimax', 'minimaxintl'].includes(provider)
-    const checkinStateLabel = (state, t) => state === 'confirmed' ? t('chan.checkin.confirmed')
-      : state === 'partial' ? t('chan.checkin.partial')
-        : state === 'not-checked-in' ? t('chan.checkin.notCheckedIn')
-          : t('chan.checkin.unknown')
+    const checkinStateLabel = (state, t, reason) => reason === 'checkin-unavailable' ? t('chan.checkin.unavailable')
+      : state === 'confirmed' ? t('chan.checkin.confirmed')
+        : state === 'partial' ? t('chan.checkin.partial')
+          : state === 'not-checked-in' ? t('chan.checkin.notCheckedIn')
+            : t('chan.checkin.unknown')
 
     function sameChannelTransport(left, right) {
       return left === right || (left !== null && right !== null
@@ -743,6 +744,7 @@
           const results = value?.results ?? []
           const failed = results.filter(row => row.outcome?.kind === 'failed')
           const unconfirmed = results.filter(row => row.outcome?.kind === 'unconfirmed')
+          const unavailable = results.filter(row => row.outcome?.kind === 'inactive' && row.outcome?.actionRequired === true)
           const successText = t('chan.claim.result').replace('{count}', String(claimed)).replace('{credit}', String(credit))
           const failureText = t('chan.claim.failed').replace('{reason}', failed.map(row => row.outcome.message).join('；'))
           const unconfirmedReason = [...new Set(unconfirmed
@@ -750,9 +752,13 @@
           const unconfirmedText = t('chan.claim.unconfirmed')
             .replace('{count}', String(unconfirmed.length))
             .replace('{reason}', unconfirmedReason || t('chan.claim.unconfirmedFallback'))
+          const unavailableReason = [...new Set(unavailable
+            .map(row => String(row.outcome?.message ?? '').trim()).filter(Boolean))].join('；')
+          const unavailableText = t('chan.claim.unavailable').replace('{reason}', unavailableReason)
           const notices = []
           if (claimed > 0) notices.push(successText)
           if (unconfirmed.length > 0) notices.push(unconfirmedText)
+          if (unavailable.length > 0 && unavailableReason) notices.push(unavailableText)
           if (failed.length > 0) notices.push(failureText)
           setNotice(notices.length > 0 ? notices.join('；') : t('chan.claim.none'))
           void loadCredits(); void loadCheckin(); void loadBalances(true)
@@ -849,13 +855,16 @@
         }
       }
       const checkinState = checkin?.provider === channel.id && ['confirmed', 'partial', 'not-checked-in'].includes(checkin?.state) ? checkin.state : 'unknown'
-      const checkinLabel = checkinStateLabel(checkinState, t)
-      const checkinDetail = checkin?.provider === channel.id && checkin?.accounts
-        ? t('chan.checkin.detail')
-            .replace('{confirmed}', String(checkin.accounts.confirmed))
-            .replace('{total}', String(checkin.accounts.total))
-            .replace('{unknown}', String(checkin.accounts.unknown))
-        : checkinLabel
+      const checkinReason = checkin?.provider === channel.id ? checkin?.reason : undefined
+      const checkinLabel = checkinStateLabel(checkinState, t, checkinReason)
+      const checkinDetail = checkin?.provider === channel.id && checkinReason === 'checkin-unavailable'
+        ? t('chan.checkin.unavailableDetail')
+        : checkin?.provider === channel.id && checkin?.accounts
+          ? t('chan.checkin.detail')
+              .replace('{confirmed}', String(checkin.accounts.confirmed))
+              .replace('{total}', String(checkin.accounts.total))
+              .replace('{unknown}', String(checkin.accounts.unknown))
+          : checkinLabel
 
       const card = h('article', {
         className: `ofm_chan ${compact ? 'compact' : 'ofm_glass'}${status?.closed === true ? ' off' : ''}`,

@@ -64,6 +64,16 @@ export const MINIMAX_PANEL_SCENE = Object.freeze({
 })
 
 /**
+ * 上游业务码：该账号当前未开放每日签到积分。
+ *
+ * ⚠️ 这是账号级资格限制，不是请求签名、时区或凭据问题：实测国际版
+ * `signin/status` 与 `signin/claim` 均返回 HTTP 200 + 本业务码，官方 CLI
+ * 同款签名也一样；仅识别并如实展示，不把它当作可重试的失败。
+ */
+export const MINIMAX_CHECKIN_UNAVAILABLE_CODE = 1406010471
+export const MINIMAX_CHECKIN_UNAVAILABLE_MESSAGE = '该账号暂未开放每日签到积分（上游业务码 1406010471）'
+
+/**
  * 常量表的**成员值数组**（供 `includes` 做成员合法性校验）。
  *
  * ⚠️ **不能直接写 `Object.values(MINIMAX_SIGNIN_STATUS).includes(x)`** ——
@@ -242,6 +252,24 @@ export function minimaxPanelToCheckinStatus(panel: MinimaxSigninPanel): CheckinS
     // ⚠️ 要改先拿到 `bonus_points` 的权威语义（或真实「非连续日」样本），
     // **不要**凭猜测把它改成别的表达式。
     isStreakDay: (target?.bonusPoints ?? 0) > 0,
+    totalCredits: 0,
+    checkinDates: [],
+    activityName: '',
+    themeName: '',
+    endTime: '',
+  }
+}
+
+/** 账号当前未开放每日签到时返回的明确状态（不是网络故障，也不是已签到）。 */
+function minimaxCheckinUnavailableStatus(): CheckinStatus {
+  return {
+    active: false,
+    todayCheckedIn: false,
+    checkinUnavailable: true,
+    streakDays: 0,
+    dailyCredit: 0,
+    todayCredit: 0,
+    isStreakDay: false,
     totalCredits: 0,
     checkinDates: [],
     activityName: '',
@@ -460,7 +488,9 @@ export async function fetchMinimaxSigninStatus(
     userId,
     timezoneId: resolveMinimaxTimezoneId(),
   })
-  if (!result.ok) return null
+  if (!result.ok) {
+    return result.code === MINIMAX_CHECKIN_UNAVAILABLE_CODE ? minimaxCheckinUnavailableStatus() : null
+  }
   const panel = parseMinimaxSigninPanel(unwrapEnvelopeData(result.payload))
   return panel === undefined ? null : minimaxPanelToCheckinStatus(panel)
 }
@@ -547,6 +577,13 @@ export async function claimMinimaxDailyCheckin(
     timezoneId: resolveMinimaxTimezoneId(),
   })
   if (!result.ok) {
+    if (result.code === MINIMAX_CHECKIN_UNAVAILABLE_CODE) {
+      return {
+        kind: 'inactive',
+        actionRequired: true,
+        message: MINIMAX_CHECKIN_UNAVAILABLE_MESSAGE,
+      }
+    }
     return { kind: 'failed', code: result.code, message: result.message }
   }
   const data = unwrapEnvelopeData(result.payload)

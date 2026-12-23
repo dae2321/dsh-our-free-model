@@ -57,6 +57,7 @@ import {
   claimMinimaxDailyCheckin,
   fetchMinimaxCreditBalance,
   fetchMinimaxSigninStatus,
+  MINIMAX_CHECKIN_UNAVAILABLE_MESSAGE,
 } from './minimax-credits.js'
 import { minimaxSiteFetch } from './minimax-network.js'
 import { GEMINI, geminiAccountLabel, geminiCredentialExpiresAtMs, isGeminiRefreshable } from './gemini.js'
@@ -476,7 +477,7 @@ export interface CreditsEndpointDeps<
   /** 查询对应渠道的签到状态。 */
   fetchStatus?: (credential: TCredential, product: TProduct) => Promise<CheckinStatus | null>
   /** 领取时可区分状态未知和明确拒绝。只读查询仍返回状态或 null。 */
-  checkBeforeClaim?: (credential: TCredential, product: TProduct) => Promise<CheckinStatus | Extract<ClaimOutcome, { kind: 'failed' }> | null>
+  checkBeforeClaim?: (credential: TCredential, product: TProduct) => Promise<CheckinStatus | Extract<ClaimOutcome, { kind: 'failed' | 'inactive' }> | null>
   /** 仅对明确的登录失效恢复一次预检，不重放领取请求。 */
   renewForCheckin?: (credential: TCredential, entry: ProviderAccountEntry,
     refusal: Extract<ClaimOutcome, { kind: 'failed' }>) => Promise<TCredential | undefined>
@@ -1462,7 +1463,12 @@ function registerChannelPackEndpoints(
     const value = await collectClaimResults<MinimaxCredential, MinimaxProduct>(
       ready, requireMinimaxFamily(provider).product, {
         resolve: ref => ctx.credentials.resolve(ref),
-        fetchStatus: (credential, product) => fetchMinimaxSigninStatus(credential, fetcher, product),
+        checkBeforeClaim: async (credential, product) => {
+          const status = await fetchMinimaxSigninStatus(credential, fetcher, product)
+          return status?.checkinUnavailable === true
+            ? { kind: 'inactive', actionRequired: true, message: MINIMAX_CHECKIN_UNAVAILABLE_MESSAGE }
+            : status
+        },
         claim: (credential, product) => claimMinimaxDailyCheckin(credential, fetcher, product),
         warn: msg => ctx.logger?.warn?.(msg),
       },
@@ -1667,8 +1673,10 @@ function registerChannelPackEndpoints(
     const total = rows.length
     let confirmed = 0
     let notCheckedIn = 0
+    let checkinUnavailable = 0
     for (const row of rows) {
       const status = row.status
+      if (status?.checkinUnavailable === true) checkinUnavailable += 1
       if (!status?.active || status.actionRequired || status.todayUnknown) continue
       if (status.todayCheckedIn === true) confirmed += 1
       else if (status.todayCheckedIn === false) notCheckedIn += 1
@@ -1688,6 +1696,9 @@ function registerChannelPackEndpoints(
       state = 'partial'
     } else if (notCheckedIn === total) {
       state = 'not-checked-in'
+    } else if (checkinUnavailable === total) {
+      state = 'unknown'
+      reason = 'checkin-unavailable'
     } else {
       state = 'unknown'
       reason = 'status-unavailable'

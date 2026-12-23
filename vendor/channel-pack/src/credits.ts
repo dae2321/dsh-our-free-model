@@ -32,6 +32,12 @@ export interface CheckinStatus {
    * 与 {@link ClaimOutcome} 的同名字段同义 —— 见那里的详细说明。
    */
   actionRequired?: boolean
+  /**
+   * 上游明确告知该账号当前未开放每日签到（如 MiniMax 国际版业务码
+   * 1406010471）。这不是网络或凭据故障，也不代表账号今天已签；
+   * 展示层应标为「未开放」，领取前应直接跳过，避免显示原始英文错误。
+   */
+  checkinUnavailable?: true
 }
 
 /**

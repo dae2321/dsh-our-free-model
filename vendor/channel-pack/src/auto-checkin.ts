@@ -390,6 +390,7 @@ export function describeRun(totals: RunTotals): string {
   if (totals.alreadyClaimed > 0) parts.push(`${totals.alreadyClaimed} 个今天已领`)
   if (totals.unconfirmed > 0) parts.push(`${totals.unconfirmed} 个未确认`)
   if (totals.failed > 0) parts.push(`${totals.failed} 个失败`)
+  if (totals.inactive > 0) parts.push(`${totals.inactive} 个未开启`)
   if (totals.errors > 0) parts.push(`${totals.errors} 个渠道出错`)
   if (totals.skipped > 0) parts.push(`${totals.skipped} 个渠道不支持签到`)
   if (parts.length === 0) return `${totals.providers} 个渠道：没有需要领取的账号`
