@@ -54274,6 +54274,8 @@ var MINIMAX_PANEL_SCENE = Object.freeze({
   Completed: 3,
   Broken: 4
 });
+var MINIMAX_CHECKIN_UNAVAILABLE_CODE = 1406010471;
+var MINIMAX_CHECKIN_UNAVAILABLE_MESSAGE = "\u8BE5\u8D26\u53F7\u6682\u672A\u5F00\u653E\u6BCF\u65E5\u7B7E\u5230\u79EF\u5206\uFF08\u4E0A\u6E38\u4E1A\u52A1\u7801 1406010471\uFF09";
 var MINIMAX_SIGNIN_STATUS_VALUES = Object.values(MINIMAX_SIGNIN_STATUS);
 var MINIMAX_PANEL_SCENE_VALUES = Object.values(MINIMAX_PANEL_SCENE);
 function resolveMinimaxTimezoneId(resolve2 = () => Intl.DateTimeFormat().resolvedOptions().timeZone) {
@@ -54372,6 +54374,22 @@ function minimaxPanelToCheckinStatus(panel) {
     // ⚠️ 要改先拿到 `bonus_points` 的权威语义（或真实「非连续日」样本），
     // **不要**凭猜测把它改成别的表达式。
     isStreakDay: (target?.bonusPoints ?? 0) > 0,
+    totalCredits: 0,
+    checkinDates: [],
+    activityName: "",
+    themeName: "",
+    endTime: ""
+  };
+}
+function minimaxCheckinUnavailableStatus() {
+  return {
+    active: false,
+    todayCheckedIn: false,
+    checkinUnavailable: true,
+    streakDays: 0,
+    dailyCredit: 0,
+    todayCredit: 0,
+    isStreakDay: false,
     totalCredits: 0,
     checkinDates: [],
     activityName: "",
@@ -54506,7 +54524,9 @@ async function fetchMinimaxSigninStatus(credential, fetcher = fetch, product = M
     userId,
     timezoneId: resolveMinimaxTimezoneId()
   });
-  if (!result.ok) return null;
+  if (!result.ok) {
+    return result.code === MINIMAX_CHECKIN_UNAVAILABLE_CODE ? minimaxCheckinUnavailableStatus() : null;
+  }
   const panel = parseMinimaxSigninPanel(unwrapEnvelopeData(result.payload));
   return panel === void 0 ? null : minimaxPanelToCheckinStatus(panel);
 }
@@ -54559,6 +54579,13 @@ async function claimMinimaxDailyCheckin(credential, fetcher = fetch, product = M
     timezoneId: resolveMinimaxTimezoneId()
   });
   if (!result.ok) {
+    if (result.code === MINIMAX_CHECKIN_UNAVAILABLE_CODE) {
+      return {
+        kind: "inactive",
+        actionRequired: true,
+        message: MINIMAX_CHECKIN_UNAVAILABLE_MESSAGE
+      };
+    }
     return { kind: "failed", code: result.code, message: result.message };
   }
   const data = unwrapEnvelopeData(result.payload);
@@ -59103,6 +59130,7 @@ function describeRun(totals) {
   if (totals.alreadyClaimed > 0) parts.push(`${totals.alreadyClaimed} \u4E2A\u4ECA\u5929\u5DF2\u9886`);
   if (totals.unconfirmed > 0) parts.push(`${totals.unconfirmed} \u4E2A\u672A\u786E\u8BA4`);
   if (totals.failed > 0) parts.push(`${totals.failed} \u4E2A\u5931\u8D25`);
+  if (totals.inactive > 0) parts.push(`${totals.inactive} \u4E2A\u672A\u5F00\u542F`);
   if (totals.errors > 0) parts.push(`${totals.errors} \u4E2A\u6E20\u9053\u51FA\u9519`);
   if (totals.skipped > 0) parts.push(`${totals.skipped} \u4E2A\u6E20\u9053\u4E0D\u652F\u6301\u7B7E\u5230`);
   if (parts.length === 0) return `${totals.providers} \u4E2A\u6E20\u9053\uFF1A\u6CA1\u6709\u9700\u8981\u9886\u53D6\u7684\u8D26\u53F7`;
@@ -59929,7 +59957,10 @@ function registerChannelPackEndpoints(ctx, pool, lobsterai, qoder, qoderCn, trae
       requireMinimaxFamily(provider).product,
       {
         resolve: (ref) => ctx.credentials.resolve(ref),
-        fetchStatus: (credential, product) => fetchMinimaxSigninStatus(credential, fetcher, product),
+        checkBeforeClaim: async (credential, product) => {
+          const status = await fetchMinimaxSigninStatus(credential, fetcher, product);
+          return status?.checkinUnavailable === true ? { kind: "inactive", actionRequired: true, message: MINIMAX_CHECKIN_UNAVAILABLE_MESSAGE } : status;
+        },
         claim: (credential, product) => claimMinimaxDailyCheckin(credential, fetcher, product),
         warn: (msg) => ctx.logger?.warn?.(msg)
       }
@@ -60107,8 +60138,10 @@ function registerChannelPackEndpoints(ctx, pool, lobsterai, qoder, qoderCn, trae
     const total = rows.length;
     let confirmed = 0;
     let notCheckedIn = 0;
+    let checkinUnavailable = 0;
     for (const row of rows) {
       const status = row.status;
+      if (status?.checkinUnavailable === true) checkinUnavailable += 1;
       if (!status?.active || status.actionRequired || status.todayUnknown) continue;
       if (status.todayCheckedIn === true) confirmed += 1;
       else if (status.todayCheckedIn === false) notCheckedIn += 1;
@@ -60128,6 +60161,9 @@ function registerChannelPackEndpoints(ctx, pool, lobsterai, qoder, qoderCn, trae
       state = "partial";
     } else if (notCheckedIn === total) {
       state = "not-checked-in";
+    } else if (checkinUnavailable === total) {
+      state = "unknown";
+      reason = "checkin-unavailable";
     } else {
       state = "unknown";
       reason = "status-unavailable";

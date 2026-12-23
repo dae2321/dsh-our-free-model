@@ -871,6 +871,7 @@ window.__ModuleLoader__.load({
         'chan.test.failed': '测试失败：{reason}',
         'chan.claim.result': '已领取 {count} 个账号，共 {credit} 积分。',
         'chan.claim.none': '今天没有可领取的积分。',
+        'chan.claim.unavailable': '暂不可签到：{reason}',
         'chan.claim.unconfirmed': '未确认到账 {count} 个账号：{reason}。积分可能稍后才入账，请稍后刷新余额或重新签到确认。',
         'chan.claim.unconfirmedFallback': '未收到积分明细入账确认',
         'chan.credit.today': '今日已领 {credit}',
@@ -1030,7 +1031,9 @@ window.__ModuleLoader__.load({
         'chan.checkin.partial': '部分确认',
         'chan.checkin.notCheckedIn': '未签到',
         'chan.checkin.unknown': '未知',
+        'chan.checkin.unavailable': '未开放',
         'chan.checkin.detail': '已确认 {confirmed}/{total} 个账号今日已签到，{unknown} 个账号状态未知',
+        'chan.checkin.unavailableDetail': '上游暂未对该账号开放每日签到积分（业务码 1406010471）',
         'chan.model.refresh': '刷新模型目录',
         'chan.model.refreshing': '刷新中…',
         'chan.model.refreshHint': '立即向该渠道重新拉取模型列表；失败时保留当前目录',
@@ -2275,6 +2278,7 @@ window.__ModuleLoader__.load({
         'chan.test.failed': 'Test failed: {reason}',
         'chan.claim.result': 'Claimed for {count} account(s), {credit} credits in total.',
         'chan.claim.none': 'Nothing to claim today.',
+        'chan.claim.unavailable': 'Check-in unavailable: {reason}',
         'chan.claim.unconfirmed': 'Check-in not confirmed for {count} account(s): {reason}. Credits may arrive later; refresh the balance or check in again later to confirm.',
         'chan.claim.unconfirmedFallback': 'no matching credit entry was confirmed',
         'chan.credit.today': '{credit} claimed today',
@@ -2434,7 +2438,9 @@ window.__ModuleLoader__.load({
         'chan.checkin.partial': 'Partially confirmed',
         'chan.checkin.notCheckedIn': 'Not checked in',
         'chan.checkin.unknown': 'Unknown',
+        'chan.checkin.unavailable': 'Not available',
         'chan.checkin.detail': '{confirmed}/{total} accounts confirmed checked in today; {unknown} unknown',
+        'chan.checkin.unavailableDetail': 'Daily check-in credits are currently unavailable for this account (upstream code 1406010471)',
         'chan.model.refresh': 'Refresh models',
         'chan.model.refreshing': 'Refreshing…',
         'chan.model.refreshHint': 'Fetch the model list from this provider now; keep the current list on failure',
@@ -3679,6 +3685,7 @@ window.__ModuleLoader__.load({
         'chan.test.failed': 'Проверка не удалась: {reason}',
         'chan.claim.result': 'Получено для {count} аккаунт(ов), всего {credit} кредитов.',
         'chan.claim.none': 'Сегодня получать нечего.',
+        'chan.claim.unavailable': 'Отметка недоступна: {reason}',
         'chan.claim.unconfirmed': 'Не подтверждено начисление для {count} аккаунт(ов): {reason}. Кредиты могут поступить позже — обновите баланс или повторите отметку позже.',
         'chan.claim.unconfirmedFallback': 'начисление не подтверждено по детализации кредитов',
         'chan.credit.today': 'Сегодня получено {credit}',
@@ -3838,7 +3845,9 @@ window.__ModuleLoader__.load({
         'chan.checkin.partial': 'Частично подтверждено',
         'chan.checkin.notCheckedIn': 'Не отмечено',
         'chan.checkin.unknown': 'Неизвестно',
+        'chan.checkin.unavailable': 'Недоступно',
         'chan.checkin.detail': 'Подтверждено {confirmed}/{total} аккаунтов на сегодня, неизвестно: {unknown}',
+        'chan.checkin.unavailableDetail': 'Ежедневные кредиты за отметку сейчас недоступны для этого аккаунта (код сервиса 1406010471)',
         'chan.model.refresh': 'Обновить модели',
         'chan.model.refreshing': 'Обновление…',
         'chan.model.refreshHint': 'Сразу запросить список моделей у провайдера; при ошибке текущий список сохраняется',
@@ -11173,10 +11182,11 @@ function selectGuideModels(catalog, filters) {
       ? t('chan.invalidResponse') : String(error?.message ?? error)
 
     const supportsCheckinStatus = provider => ['qoder', 'qodercn', 'trae', 'minimax', 'minimaxintl'].includes(provider)
-    const checkinStateLabel = (state, t) => state === 'confirmed' ? t('chan.checkin.confirmed')
-      : state === 'partial' ? t('chan.checkin.partial')
-        : state === 'not-checked-in' ? t('chan.checkin.notCheckedIn')
-          : t('chan.checkin.unknown')
+    const checkinStateLabel = (state, t, reason) => reason === 'checkin-unavailable' ? t('chan.checkin.unavailable')
+      : state === 'confirmed' ? t('chan.checkin.confirmed')
+        : state === 'partial' ? t('chan.checkin.partial')
+          : state === 'not-checked-in' ? t('chan.checkin.notCheckedIn')
+            : t('chan.checkin.unknown')
 
     function sameChannelTransport(left, right) {
       return left === right || (left !== null && right !== null
@@ -11735,6 +11745,7 @@ function selectGuideModels(catalog, filters) {
           const results = value?.results ?? []
           const failed = results.filter(row => row.outcome?.kind === 'failed')
           const unconfirmed = results.filter(row => row.outcome?.kind === 'unconfirmed')
+          const unavailable = results.filter(row => row.outcome?.kind === 'inactive' && row.outcome?.actionRequired === true)
           const successText = t('chan.claim.result').replace('{count}', String(claimed)).replace('{credit}', String(credit))
           const failureText = t('chan.claim.failed').replace('{reason}', failed.map(row => row.outcome.message).join('；'))
           const unconfirmedReason = [...new Set(unconfirmed
@@ -11742,9 +11753,13 @@ function selectGuideModels(catalog, filters) {
           const unconfirmedText = t('chan.claim.unconfirmed')
             .replace('{count}', String(unconfirmed.length))
             .replace('{reason}', unconfirmedReason || t('chan.claim.unconfirmedFallback'))
+          const unavailableReason = [...new Set(unavailable
+            .map(row => String(row.outcome?.message ?? '').trim()).filter(Boolean))].join('；')
+          const unavailableText = t('chan.claim.unavailable').replace('{reason}', unavailableReason)
           const notices = []
           if (claimed > 0) notices.push(successText)
           if (unconfirmed.length > 0) notices.push(unconfirmedText)
+          if (unavailable.length > 0 && unavailableReason) notices.push(unavailableText)
           if (failed.length > 0) notices.push(failureText)
           setNotice(notices.length > 0 ? notices.join('；') : t('chan.claim.none'))
           void loadCredits(); void loadCheckin(); void loadBalances(true)
@@ -11841,13 +11856,16 @@ function selectGuideModels(catalog, filters) {
         }
       }
       const checkinState = checkin?.provider === channel.id && ['confirmed', 'partial', 'not-checked-in'].includes(checkin?.state) ? checkin.state : 'unknown'
-      const checkinLabel = checkinStateLabel(checkinState, t)
-      const checkinDetail = checkin?.provider === channel.id && checkin?.accounts
-        ? t('chan.checkin.detail')
-            .replace('{confirmed}', String(checkin.accounts.confirmed))
-            .replace('{total}', String(checkin.accounts.total))
-            .replace('{unknown}', String(checkin.accounts.unknown))
-        : checkinLabel
+      const checkinReason = checkin?.provider === channel.id ? checkin?.reason : undefined
+      const checkinLabel = checkinStateLabel(checkinState, t, checkinReason)
+      const checkinDetail = checkin?.provider === channel.id && checkinReason === 'checkin-unavailable'
+        ? t('chan.checkin.unavailableDetail')
+        : checkin?.provider === channel.id && checkin?.accounts
+          ? t('chan.checkin.detail')
+              .replace('{confirmed}', String(checkin.accounts.confirmed))
+              .replace('{total}', String(checkin.accounts.total))
+              .replace('{unknown}', String(checkin.accounts.unknown))
+          : checkinLabel
 
       const card = h('article', {
         className: `ofm_chan ${compact ? 'compact' : 'ofm_glass'}${status?.closed === true ? ' off' : ''}`,
