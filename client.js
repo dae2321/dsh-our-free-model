@@ -354,7 +354,7 @@ window.__ModuleLoader__.load({
         'eac.waiting': '已打开浏览器授权页；若没有自动打开，请手动访问下面的地址完成授权。完成后本页会自动确认。',
         'eac.copy': '复制链接',
         'eac.copied': '已复制',
-        'eac.done': '授权成功：@{login}，现在可以使用 EAC 模型了。',
+        'eac.done': '已登录 @{login}。',
         'eac.needStar': '已用 @{login} 登录，但还没有 star 仓库；请先 Star，再在授权页点「我已 star，重新检查」。',
         'eac.expired': '这次登录等待超时了，请重新发起。',
         'eac.sessionExpired': '登录链接已失效（服务器不再认识它），请重新发起 GitHub 登录。',
@@ -362,6 +362,10 @@ window.__ModuleLoader__.load({
         'eac.startFailed': '无法发起登录（{reason}）。',
         'eac.bindingUnavailable': '登录网关不支持或未确认安全绑定。请让管理员先升级网关；若已升级，请检查反向代理是否保留绑定响应头。',
         'eac.loggedIn': '已授权：@{login} · 上次复查 {when}',
+        'eac.localAccount': '本地账号：@{login}',
+        'eac.logoutFailed': '无法确认退出登录（{reason}）。',
+        'eac.logoutFailedRetry': '无法确认退出登录，请重试。',
+        'eac.network.previousFailure': '当时连接失败',
         'eac.recheck': '重新检查',
         'eac.logout': '退出登录',
         'eac.starUnknown': 'Star 状态未核验',
@@ -400,6 +404,10 @@ window.__ModuleLoader__.load({
         'eac.network.authRequired': '需要重新授权。请重新发起 GitHub 登录。',
         'eac.network.forbidden': '网关拒绝访问（HTTP 403）。请检查授权状态和当前出口，打开诊断后重试。',
         'eac.network.invalid': '网关响应格式无效。请重试；持续失败时让管理员检查网关与反向代理。',
+        'eac.network.timeout': '网关核验超时，请重试。',
+        'eac.network.interrupted': '核验时连接中断，请重试。',
+        'eac.network.diagnosisFailed': '未能获取网络诊断结果，请重试。',
+        'eac.network.systemProxy': '无法读取系统代理设置。',
         'eac.error.openCurrent': '打开当前授权页',
         'eac.network.http': '网关返回 HTTP {status}。请稍后重试或打开诊断。',
         'eac.noLane': '当前运行环境未解锁 EAC 免费渠道，无法进行 GitHub 授权。',
@@ -751,8 +759,8 @@ window.__ModuleLoader__.load({
         'star.cta': '点个 Star',
         'star.title': '在 GitHub 上给本仓库点 Star',
         'picks.title': '推荐项目',
-        'picks.sub': '同一作者的一组开源项目：把 Agent 装进原生桌面、让上百个插件和谐共存、把视频和设计留在这台机器上。用得上，就顺手点个 Star。',
-        'picks.foot': 'Star 是开源项目唯一的「工资条」——它决定作者还能投入多少时间。这里的项目都免费、开源、无广告，点一下就是最实在的支持。',
+        'picks.sub': '这些开源工具能帮你搭建 Agent 工作台、管理插件、在本地制作视频和设计作品，还能清理项目残留文件。',
+        'picks.foot': '如果某个项目帮到了你，欢迎去它的 GitHub 仓库点个 Star，支持开发者。',
         // ── 反馈与许愿 ────────────────────────────────────────────────────────
         'nav.tab.feedback': '反馈与许愿',
         'fb.title': '反馈与许愿',
@@ -793,6 +801,7 @@ window.__ModuleLoader__.load({
         'picks.getDesktop': '下载安装',
         'picks.getPack': '安装说明',
         'picks.getDesign': '安装说明',
+        'picks.getAjk': '安装说明',
         'picks.star': '点个 Star',
         'picks.starHint': '在 GitHub 上打开并点 Star',
         'picks.desktop.badge': '桌面工作台',
@@ -816,6 +825,13 @@ window.__ModuleLoader__.load({
         'picks.design.tag2': '模板与设计体系',
         'picks.design.tag3': '原生预览画布',
         'picks.design.tag4': '真实文件导出',
+        'picks.ajk.badge': '磁盘清理',
+        'picks.ajk.tagline': '看清哪些文件是 AI Agent 留下的，再决定清理哪些。',
+        'picks.ajk.body': 'Agent Junk Killer 在本机扫描 Claude Code、Codex 等工具留下的依赖和构建产物，按项目列出占用空间和恢复命令。你可以逐项核对，确认后再清理闲置且能重新生成的文件。',
+        'picks.ajk.tag1': '本机扫描',
+        'picks.ajk.tag2': '追溯来源',
+        'picks.ajk.tag3': '清理预览',
+        'picks.ajk.tag4': '恢复命令',
         'free.title': '免费模型',
         'free.sub': '匿名免费与 Kilo 模型统一展示：水位表示可选比例，实测状态单独显示。',
         'nav.tab.extensions': 'OFM 渠道扩展',
@@ -2058,7 +2074,7 @@ window.__ModuleLoader__.load({
         'eac.waiting': 'The authorization page is open; if the browser did not come up, visit the address below to finish. This page confirms automatically.',
         'eac.copy': 'Copy link',
         'eac.copied': 'Copied',
-        'eac.done': 'Authorized as @{login} — EAC models are unlocked.',
+        'eac.done': 'Signed in as @{login}.',
         'eac.needStar': 'Signed in as @{login}, but the repository is not starred yet. Star it, then press "I starred it — check again" on the authorization page.',
         'eac.expired': 'This login attempt timed out; please start again.',
         'eac.sessionExpired': 'The login link is no longer valid (the server does not know it) — please start the GitHub login again.',
@@ -2066,6 +2082,10 @@ window.__ModuleLoader__.load({
         'eac.startFailed': 'Could not start the login ({reason}).',
         'eac.bindingUnavailable': 'The login gateway did not confirm secure binding. Ask the administrator to upgrade the gateway first or, if already upgraded, check that the reverse proxy preserves the binding response header.',
         'eac.loggedIn': 'Authorized: @{login} · last checked {when}',
+        'eac.localAccount': 'Local account: @{login}',
+        'eac.logoutFailed': 'Could not confirm sign-out ({reason}).',
+        'eac.logoutFailedRetry': 'Could not confirm sign-out. Please try again.',
+        'eac.network.previousFailure': 'the connection failed during that attempt',
         'eac.recheck': 'Check again',
         'eac.logout': 'Sign out',
         'eac.starUnknown': 'Star status unverified',
@@ -2104,6 +2124,10 @@ window.__ModuleLoader__.load({
         'eac.network.authRequired': 'Authorization is required. Start GitHub login again.',
         'eac.network.forbidden': 'The gateway refused access (HTTP 403). Check authorization and the selected outlet, then open diagnostics and retry.',
         'eac.network.invalid': 'The gateway returned an invalid response. Retry; if it persists, ask the administrator to check the gateway and reverse proxy.',
+        'eac.network.timeout': 'Gateway verification timed out. Try again.',
+        'eac.network.interrupted': 'The connection was interrupted during verification. Try again.',
+        'eac.network.diagnosisFailed': 'Could not retrieve network diagnostics. Try again.',
+        'eac.network.systemProxy': 'Could not read the system proxy settings.',
         'eac.error.openCurrent': 'Open current authorization page',
         'eac.network.http': 'The gateway returned HTTP {status}. Retry later or open diagnostics.',
         'eac.noLane': 'The EAC co-paid lane is not unlocked in this composition, so GitHub authorization is unavailable.',
@@ -2399,8 +2423,8 @@ window.__ModuleLoader__.load({
         'star.cta': 'Star',
         'star.title': 'Star this repository on GitHub',
         'picks.title': 'Recommended projects',
-        'picks.sub': 'A set of open-source projects by the same author: bringing the agent to a native desktop, keeping hundreds of plugins working together, and keeping video and design work on this machine. If they are useful, a star is the thanks they understand.',
-        'picks.foot': 'A star is the only payslip an open-source project gets — it decides how much more time the author can spend. Every project here is free, open source and ad-free; one click is the most concrete support there is.',
+        'picks.sub': 'Open-source tools for working with agents, managing plugins, working on video and design projects locally, and freeing up disk space.',
+        'picks.foot': 'If a project helps you, give it a star on GitHub to support its developers.',
         'nav.tab.feedback': 'Feedback',
         'fb.title': 'Feedback & wishes',
         'fb.sub': 'Report a problem, or tell us what you want to see',
@@ -2440,6 +2464,7 @@ window.__ModuleLoader__.load({
         'picks.getDesktop': 'Download',
         'picks.getPack': 'Install guide',
         'picks.getDesign': 'Install guide',
+        'picks.getAjk': 'Install guide',
         'picks.star': 'Star it',
         'picks.starHint': 'Open GitHub and star',
         'picks.desktop.badge': 'Desktop workbench',
@@ -2463,6 +2488,13 @@ window.__ModuleLoader__.load({
         'picks.design.tag2': 'Templates & design system',
         'picks.design.tag3': 'Native preview canvas',
         'picks.design.tag4': 'Real file export',
+        'picks.ajk.badge': 'Disk cleanup',
+        'picks.ajk.tagline': 'See which AI agents used your disk space before you clean up.',
+        'picks.ajk.body': 'Agent Junk Killer scans your machine for dependencies and build artifacts left by tools like Claude Code and Codex. Review disk usage and restore commands by project, then choose which unused files you can safely delete and rebuild later.',
+        'picks.ajk.tag1': 'Local scan',
+        'picks.ajk.tag2': 'Agent activity',
+        'picks.ajk.tag3': 'Cleanup preview',
+        'picks.ajk.tag4': 'Restore commands',
         'free.title': 'Free models',
         'free.sub': 'Anonymous free and Kilo models share this pool. Water shows the selectable share; measured availability is shown separately.',
         'nav.tab.extensions': 'OFM channel extensions',
@@ -3706,7 +3738,7 @@ window.__ModuleLoader__.load({
         'eac.waiting': 'Страница авторизации открыта; если браузер не открылся, перейдите по адресу ниже, чтобы завершить. Эта страница подтвердит всё автоматически.',
         'eac.copy': 'Копировать ссылку',
         'eac.copied': 'Скопировано',
-        'eac.done': 'Авторизовано как @{login} — модели EAC разблокированы.',
+        'eac.done': 'Выполнен вход как @{login}.',
         'eac.needStar': 'Вход выполнен как @{login}, но у репозитория ещё нет звезды. Поставьте звезду, затем нажмите «Звезда поставлена — проверить снова» на странице авторизации.',
         'eac.expired': 'Попытка входа истекла; начните заново.',
         'eac.sessionExpired': 'Ссылка для входа больше не действительна (сервер её не знает) — начните вход через GitHub заново.',
@@ -3714,6 +3746,10 @@ window.__ModuleLoader__.load({
         'eac.startFailed': 'Не удалось начать вход ({reason}).',
         'eac.bindingUnavailable': 'Шлюз входа не подтвердил безопасную привязку. Попросите администратора обновить шлюз или, если он уже обновлён, проверить, передаёт ли обратный прокси заголовок привязки в ответе.',
         'eac.loggedIn': 'Авторизовано: @{login} · последняя проверка {when}',
+        'eac.localAccount': 'Локальная учётная запись: @{login}',
+        'eac.logoutFailed': 'Не удалось подтвердить выход ({reason}).',
+        'eac.logoutFailedRetry': 'Не удалось подтвердить выход. Попробуйте ещё раз.',
+        'eac.network.previousFailure': 'во время этой попытки произошёл сбой соединения',
         'eac.recheck': 'Проверить снова',
         'eac.logout': 'Выйти',
         'eac.starUnknown': 'Статус звезды не проверен',
@@ -3752,6 +3788,10 @@ window.__ModuleLoader__.load({
         'eac.network.authRequired': 'Требуется авторизация. Запустите вход через GitHub заново.',
         'eac.network.forbidden': 'Шлюз отказал в доступе (HTTP 403). Проверьте авторизацию и выбранный выход, откройте диагностику и повторите попытку.',
         'eac.network.invalid': 'Некорректный ответ шлюза. Повторите попытку; если ошибка остаётся, попросите администратора проверить шлюз и обратный прокси.',
+        'eac.network.timeout': 'Время проверки шлюза истекло. Повторите попытку.',
+        'eac.network.interrupted': 'Соединение прервано во время проверки. Повторите попытку.',
+        'eac.network.diagnosisFailed': 'Не удалось получить результаты диагностики сети. Повторите попытку.',
+        'eac.network.systemProxy': 'Не удалось прочитать настройки системного прокси.',
         'eac.error.openCurrent': 'Открыть текущую страницу авторизации',
         'eac.network.http': 'Шлюз вернул HTTP {status}. Повторите позже или откройте диагностику.',
         'eac.noLane': 'В этой конфигурации канал EAC с совместной оплатой не разблокирован, поэтому авторизация через GitHub недоступна.',
@@ -4047,8 +4087,8 @@ window.__ModuleLoader__.load({
         'star.cta': 'Поставить звезду',
         'star.title': 'Поставить звезду репозиторию на GitHub',
         'picks.title': 'Рекомендуемые проекты',
-        'picks.sub': 'Несколько open-source проектов одного автора: агент в нативном десктопе, сотни плагинов, работающих вместе, и работа с видео и дизайном прямо на этой машине. Если они полезны, звезда — та благодарность, которую они понимают.',
-        'picks.foot': 'Звезда — единственная зарплата open-source проекта: она решает, сколько ещё времени автор сможет уделить работе. Все проекты здесь бесплатны, открыты и без рекламы; один клик — самая конкретная поддержка.',
+        'picks.sub': 'Инструменты с открытым кодом для работы с агентами, управления плагинами, локального монтажа видео, дизайна и очистки диска.',
+        'picks.foot': 'Если проект вам пригодился, поддержите разработчиков звёздочкой на GitHub.',
         'nav.tab.feedback': 'Обратная связь',
         'fb.title': 'Обратная связь и пожелания',
         'fb.sub': 'Сообщить о проблеме или рассказать, что хотелось бы видеть',
@@ -4088,6 +4128,7 @@ window.__ModuleLoader__.load({
         'picks.getDesktop': 'Скачать',
         'picks.getPack': 'Как установить',
         'picks.getDesign': 'Как установить',
+        'picks.getAjk': 'Как установить',
         'picks.star': 'Поставить звезду',
         'picks.starHint': 'Открыть GitHub и поставить звезду',
         'picks.desktop.badge': 'Десктопная рабочая среда',
@@ -4111,6 +4152,13 @@ window.__ModuleLoader__.load({
         'picks.design.tag2': 'Шаблоны и дизайн-система',
         'picks.design.tag3': 'Нативный холст предпросмотра',
         'picks.design.tag4': 'Экспорт в файлы',
+        'picks.ajk.badge': 'Очистка диска',
+        'picks.ajk.tagline': 'Узнайте, какие ИИ-агенты заняли место на диске и что можно удалить.',
+        'picks.ajk.body': 'Agent Junk Killer находит на компьютере зависимости и результаты сборки, оставленные Claude Code, Codex и другими агентами. По каждому проекту видно, сколько места занято и как восстановить файлы. Проверьте список и подтвердите удаление ненужных файлов, которые можно создать заново.',
+        'picks.ajk.tag1': 'Локальный поиск',
+        'picks.ajk.tag2': 'Источник файлов',
+        'picks.ajk.tag3': 'Предпросмотр',
+        'picks.ajk.tag4': 'Восстановление',
         'free.title': 'Бесплатные модели',
         'free.sub': 'Анонимные бесплатные модели и модели Kilo делят этот пул. Вода показывает долю, доступную для выбора; измеренная доступность показана отдельно.',
         'nav.tab.extensions': 'Расширения каналов OFM',
@@ -10527,11 +10575,11 @@ function compareVersions(a, b) {
       rememberEacLogin(null)
       return null
     }
-    function eacFailureText(error, t) {
+    function eacFailureText(error, t, connection = t('eac.network.unreachable'), fallback = connection) {
       const reason = String(error?.error ?? error?.message ?? error ?? '')
       const code = error?.code ?? ''
       const key = ({
-        EAC_GATEWAY_UNREACHABLE: t('eac.network.unreachable'), EAC_GATEWAY_TIMEOUT: t('eac.network.unreachable'),
+        EAC_GATEWAY_UNREACHABLE: connection, EAC_GATEWAY_TIMEOUT: connection,
         EAC_EGRESS_DISABLED: t('eac.network.disabled'), EAC_EGRESS_UNRESPONSIVE: t('eac.network.egressFailed'),
         EAC_EGRESS_AUTH_REQUIRED: t('eac.network.egressAuth'), EAC_EGRESS_INACTIVE: t('eac.network.egressInactive'),
         EAC_EGRESS_INVALID: t('eac.network.egressInvalid'),
@@ -10540,7 +10588,7 @@ function compareVersions(a, b) {
         EAC_AUTH_PERSIST_FAILED: t('eac.saveFailed'), EAC_LANE_UNAVAILABLE: t('eac.noLane'),
         EAC_BAD_LINK: t('eac.sessionExpired'), EAC_GATEWAY_INVALID_RESPONSE: t('eac.network.invalid'),
       })[code] ?? ({
-        unreachable: t('eac.network.unreachable'), timeout: t('eac.network.unreachable'), 'binding-unavailable': t('eac.bindingUnavailable'),
+        unreachable: connection, timeout: connection, 'binding-unavailable': t('eac.bindingUnavailable'),
         'egress-disabled': t('eac.network.disabled'), 'egress-unresponsive': t('eac.network.egressFailed'),
         'egress-auth-required': t('eac.network.egressAuth'), 'egress-inactive': t('eac.network.egressInactive'),
         'egress-invalid': t('eac.network.egressInvalid'),
@@ -10548,19 +10596,81 @@ function compareVersions(a, b) {
         'not-writable': t('eac.saveFailed'), malformed: t('eac.network.invalid'),
         'gateway-http-401': t('eac.network.authRequired'), 'gateway-http-403': t('eac.network.forbidden'),
       })[reason]
-      if (key) return key
+      if (typeof key === 'string') return key
       const status = Number.isInteger(error?.gatewayStatus) ? error.gatewayStatus : /^gateway-http-\d{3}$/.test(reason) ? Number(reason.slice(-3)) : null
-      return status === null ? t('eac.network.unreachable') : t('eac.network.http').replace('{status}', String(status))
+      return status === null ? fallback : t('eac.network.http').replace('{status}', String(status))
+    }
+    // A failed check may still carry a complete local record. Missing fields
+    // alone cannot confirm a logout. A new save is a new session even if the
+    // login is unchanged.
+    function eacSessionChanged(previous, data) {
+      if (data?.local === false) return data.savedAt === 0 && data.login === '' && data.authorized === false
+      return data?.local === true && typeof data.login === 'string' && Number.isFinite(data.savedAt) && data.savedAt > 0
+        && (previous?.local === false || previous?.login !== data.login
+          || (previous?.savedAt > 0 && previous.savedAt !== data.savedAt))
+    }
+    function eacNoticeAfterCheck(notice, network, data) {
+      if (notice.failure && network?.gateway === 'reachable') return { ...notice, recovered: true }
+      if (notice.login === undefined || !data) return notice
+      if (eacSessionChanged(notice, data)) return ''
+      if (!data.unverified && (data.authorized === false || data.starred === false || (data.login && data.login !== notice.login))) return ''
+      return data.local && data.savedAt > 0 ? { ...notice, savedAt: data.savedAt } : notice
+    }
+    function eacOutletMessage(code, t) {
+      switch (code) {
+        case 'EAC_EGRESS_AUTH_REQUIRED': return t('eac.network.egressAuth')
+        case 'EAC_EGRESS_INACTIVE': return t('eac.network.egressInactive')
+        case 'EAC_EGRESS_INVALID': return t('eac.network.egressInvalid')
+        case 'EAC_EGRESS_UNRESPONSIVE': return t('eac.network.egressFailed')
+        case 'EAC_SYSTEM_PROXY_UNAVAILABLE': return t('eac.network.systemProxy')
+        default: return ''
+      }
+    }
+    // Status probes carry machine codes only. Never interpret a response body
+    // as a diagnosis, or infer an outage from an unknown error.
+    function eacProbeMessage(network, t) {
+      switch (network?.code) {
+        case 'EAC_GATEWAY_HTTP': {
+          const status = network.gatewayStatus
+          return Number.isInteger(status) && status >= 300 && status <= 599
+            ? t('eac.network.http').replace('{status}', String(status)) : ''
+        }
+        case 'EAC_GATEWAY_FAILED': return t('eac.network.interrupted')
+        case 'EAC_GATEWAY_TIMEOUT': return t('eac.network.timeout')
+        case 'EAC_GATEWAY_UNREACHABLE': return network.gateway === 'unreachable' ? t('eac.network.unreachable') : ''
+        case 'EAC_AUTH_REQUIRED': return t('eac.network.authRequired')
+        case 'EAC_GATEWAY_FORBIDDEN': return t('eac.network.forbidden')
+        case 'EAC_GATEWAY_INVALID_RESPONSE': return network.gateway === 'reachable' ? t('eac.network.invalid') : ''
+        case 'EAC_EGRESS_DISABLED': return t('eac.network.disabled')
+        default: return ''
+      }
     }
     function useEacLogin({ t, summary, onAuth }) {
       const [busy, setBusy] = useState(false)
-      const [notice, setNotice] = useState('')
+      const [feedback, setNotice] = useState('')
+      const notice = feedback.failure
+        ? feedback.failure(t).replace('{reason}', feedback.recovered ? t('eac.network.previousFailure') : t('eac.network.unreachable'))
+        : feedback.login !== undefined ? t('eac.done').replace('{login}', feedback.login) : feedback
       const [pending, setPending] = useState(restoreEacLogin)
       const [copied, setCopied] = useState(false)
-      const [diagnostics, setDiagnostics] = useState(null)
+      // A login error can arrive after a newer probe already confirmed reachability.
+      const latestT = useRef(t)
+      latestT.current = t
+      const reachableChecks = useRef(0)
+      const failureFor = (template, unconfirmed) => {
+        const before = reachableChecks.current
+        return error => {
+          // Only an explicit connection failure should acquire a recovery message on logout.
+          const reason = eacFailureText(error, latestT.current, '', unconfirmed ? null : '')
+          if (reason === null) return { failure: unconfirmed }
+          return reason ? template(latestT.current).replace('{reason}', reason)
+            : { failure: template, recovered: reachableChecks.current !== before }
+        }
+      }
+      const diagnosticRequest = useRef(null)
       const [diagnosticsOpen, setDiagnosticsOpen] = useState(false)
       const [diagnosticsBusy, setDiagnosticsBusy] = useState(false)
-      const [diagnosticsError, setDiagnosticsError] = useState('')
+      const [diagnosticsFailed, setDiagnosticsFailed] = useState(false)
       const starting = useRef(false)
       const cancelling = useRef(false)
       const attempt = useRef(0)
@@ -10574,30 +10684,46 @@ function compareVersions(a, b) {
       const statusCheck = useRef(null)
       const refresh = useCallback(() => statusCheck.current?.refresh(), [])
       useEffect(() => {
-        let timer, flight, controller
+        let timer, flight, controller, newerNetwork
+        const resetDiagnostics = () => {
+          diagnosticRequest.current?.abort()
+          diagnosticRequest.current = null
+          newerNetwork = null
+          setDiagnosticsBusy(false)
+          setDiagnosticsFailed(false)
+        }
         const cancel = () => {
+          resetDiagnostics()
           clearTimeout(timer)
           controller?.abort()
           flight = null
         }
         const check = async signal => {
+          resetDiagnostics()
           let data
           try { data = await api('/eac/status', { timeout: 20_000, signal }) }
           catch { /* Keep the last confirmed identity for the account badge. */ }
           if (signal.aborted) return
+          // A later diagnosis may have finished first. It owns the readings,
+          // never the account, Star verdict or its freshness timestamp.
+          const snapshot = newerNetwork ? { ...data, diagnostics: newerNetwork } : data
+          if (!newerNetwork && data?.network?.gateway === 'reachable') reachableChecks.current++
+          setNotice(previous => eacNoticeAfterCheck(previous, snapshot?.diagnostics ?? data?.network, data))
           if (typeof data?.authorized === 'boolean' && !data.unverified) {
-            onAuth(data)
+            onAuth(snapshot)
             // The initial summary may have preceded this fresh verdict.
             if (freshEacCatalog(data)) void latest.current?.reload?.()
           }
-          else onAuth(previous => ({
-            ...data, ...previous, authorized: previous?.authorized, unverified: true,
-            ...(data?.unverified === true ? {
-              verificationFailure: data.verificationFailure,
-              regionUnavailable: data.regionUnavailable === true,
-              network: data.network,
-            } : {}),
-          }))
+          else onAuth(previous => {
+            if (eacSessionChanged(previous, data)) {
+              return { ...snapshot, authorized: data.local ? undefined : false, unverified: true }
+            }
+            const { diagnostics, network, verificationFailure, regionUnavailable, ...identity } = previous ?? {}
+            return {
+              ...snapshot, ...identity, authorized: previous?.authorized, unverified: true,
+              ...(data?.unverified === true ? { regionUnavailable: data.regionUnavailable === true } : {}),
+            }
+          })
           // Keep ten seconds of headroom within the server's 30s Star verdict.
           const delay = discoveryAccessStatus(data) === 'verified'
             ? Math.max(1000, data.checkedAt + 20_000 - Date.now()) : 60_000
@@ -10616,7 +10742,14 @@ function compareVersions(a, b) {
           clearTimeout(timer)
           if (!document.hidden) return request()
         }
-        statusCheck.current = { refresh: request, cancel }
+        const diagnose = network => {
+          newerNetwork = network
+          if (network.gateway === 'reachable') reachableChecks.current++
+          setNotice(previous => eacNoticeAfterCheck(previous, network))
+          // Keep the status network intact: model discovery reads it for access.
+          onAuth(previous => previous && { ...previous, diagnostics: network })
+        }
+        statusCheck.current = { refresh: request, cancel, diagnose }
         document.addEventListener?.('visibilitychange', resume)
         void resume()
         return () => {
@@ -10627,21 +10760,35 @@ function compareVersions(a, b) {
       }, [onAuth])
       const latest = useRef(summary)
       latest.current = summary
-      const latestT = useRef(t)
-      latestT.current = t
 
       const openDiagnostics = async () => {
         setDiagnosticsOpen(true)
-        if (diagnosticsBusy) return
-        setDiagnosticsBusy(true); setDiagnosticsError('')
-        try { setDiagnostics(await api('/eac/diagnostics', { timeout: 22_000 })) }
-        catch (error) { setDiagnosticsError(eacFailureText(error, latestT.current)) }
-        finally { setDiagnosticsBusy(false) }
+        if (diagnosticRequest.current || !statusCheck.current) return
+        const controller = new AbortController()
+        diagnosticRequest.current = controller
+        setDiagnosticsBusy(true); setDiagnosticsFailed(false)
+        try {
+          const network = await api('/eac/diagnostics', { timeout: 22_000, signal: controller.signal })
+          if (controller.signal.aborted) return
+          if (!['reachable', 'unreachable', 'unknown', 'unconfigured'].includes(network?.gateway)) throw new Error('invalid diagnostics')
+          statusCheck.current.diagnose(network)
+        } catch {
+          if (!controller.signal.aborted) {
+            statusCheck.current.diagnose({ gateway: 'unknown' })
+            setDiagnosticsFailed(true)
+          }
+        } finally {
+          if (diagnosticRequest.current === controller) {
+            diagnosticRequest.current = null
+            setDiagnosticsBusy(false)
+          }
+        }
       }
 
       const loginSaved = result => {
         if (!statusCheck.current) return
         statusCheck.current.cancel()
+        setNotice({ login: result.login ?? '' })
         onAuth({ available: true, authorized: true, local: true, login: result.login ?? '' })
         void refresh()
         latest.current?.reload?.()
@@ -10659,12 +10806,12 @@ function compareVersions(a, b) {
           if (Date.now() - pending.startedAt >= EAC_LOGIN_TTL) {
             updatePending(null); setNotice(t('eac.expired')); return
           }
+          const failed = failureFor(t => t('eac.pollFailed'))
           try {
             const result = await api(`/eac/login/poll?link=${encodeURIComponent(pending.link)}`, { timeout: 22_000 })
             if (!alive || cancelling.current || pendingRef.current?.link !== pending.link) return
             if (result.status === 'ok') {
               updatePending(null)
-              setNotice(t('eac.done').replace('{login}', result.login ?? ''))
               loginSaved(result)
               return
             }
@@ -10680,7 +10827,7 @@ function compareVersions(a, b) {
               updatePending(null); setNotice(eacFailureText(error, t)); return
             }
             setNotice(error?.code === 'EAC_AUTH_PERSIST_FAILED' || error?.message === 'not-writable'
-              ? t('eac.saveFailed') : t('eac.pollFailed').replace('{reason}', eacFailureText(error, t)))
+              ? t('eac.saveFailed') : failed(error))
           }
           if (alive && pendingRef.current?.link === pending.link) timer = setTimeout(poll, 2500)
         }
@@ -10698,7 +10845,6 @@ function compareVersions(a, b) {
           if (result.ok !== true && result.status !== 'ok') throw new Error('cancellation unconfirmed')
           updatePending(null)
           if (result.status === 'ok') {
-            setNotice(latestT.current('eac.done').replace('{login}', result.login ?? ''))
             loginSaved(result)
           } else setNotice('')
         } catch {
@@ -10713,64 +10859,75 @@ function compareVersions(a, b) {
         if (starting.current || cancelling.current || pendingRef.current !== null) return
         starting.current = true
         const current = ++attempt.current
+        const failed = failureFor(t => t('eac.startFailed'))
         setBusy(true); setNotice('')
         try {
           const started = await post('/eac/login/start', undefined, 30_000)
           if (current !== attempt.current) return
-          if (started?.error !== undefined) { setNotice(eacFailureText(started, t)); return }
+          if (started?.error !== undefined) { setNotice(failed(started)); return }
           updatePending({ link: started.link, url: started.url, startedAt: Date.now() })
           if (started.opened !== true) setNotice(t('eac.openManually'))
         } catch (error) {
-          if (current === attempt.current) setNotice(t('eac.startFailed').replace('{reason}', eacFailureText(error, t)))
+          if (current === attempt.current) setNotice(failed(error))
         } finally { starting.current = false; setBusy(false) }
       }
       const logout = async () => {
+        const failed = failureFor(t => t('eac.logoutFailed'), t => t('eac.logoutFailedRetry'))
         attempt.current++; updatePending(null); setBusy(true)
         statusCheck.current?.cancel()
         try {
           const result = await post('/eac/logout')
-          if (result.ok !== true) throw new Error('logout unconfirmed')
+          if (result.ok !== true) { setNotice(failed(result)); return }
           if (!statusCheck.current) return
           statusCheck.current.cancel()
+          setNotice('')
           onAuth({ available: true, authorized: false, local: false, login: '' })
           latest.current?.reload?.()
-        } catch (error) { setNotice(eacFailureText(error, t)) } finally { setBusy(false); void refresh() }
+        } catch (error) { setNotice(failed(error)) } finally { setBusy(false); void refresh() }
       }
       return { busy, notice, pending, copied, setCopied, refresh, login, logout, cancel,
-        diagnostics, diagnosticsOpen, diagnosticsBusy, diagnosticsError, openDiagnostics }
+        diagnosticsOpen, diagnosticsBusy, diagnosticsError: diagnosticsFailed ? t('eac.network.diagnosisFailed') : '', openDiagnostics }
+    }
+
+    function eacGateway(auth) {
+      return auth?.diagnostics?.gateway ?? auth?.network?.gateway ?? (auth?.available === false ? 'unconfigured'
+        : auth?.unverified === true ? auth?.verificationFailure === 'gateway-unreachable' ? 'unreachable' : 'unknown'
+          : auth?.checkedAt > 0 ? 'reachable' : 'unknown')
     }
 
     function EacNetworkDiagnostics({ t, auth, eacLogin, settings }) {
-      const { diagnostics, diagnosticsOpen, diagnosticsBusy, diagnosticsError, openDiagnostics } = eacLogin
-      const gateway = diagnostics?.gateway ?? auth?.network?.gateway ?? (auth?.available === false ? 'unconfigured'
-        : auth?.unverified === true ? auth?.verificationFailure === 'gateway-unreachable' ? 'unreachable' : 'unknown'
-          : auth?.checkedAt > 0 ? 'reachable' : 'unknown')
-      const egress = diagnostics?.egress ?? auth?.network?.egress ?? (settings?.egress ? {
-        enabled: settings.egress.enabled === true, active: settings.egress.active === true,
-        mode: settings.egress.mode, lastError: settings.egress.error ? 'EAC_EGRESS_UNRESPONSIVE' : '',
-      } : null)
-      const egressMessage = ({
-        EAC_EGRESS_UNRESPONSIVE: t('eac.network.egressFailed'), EAC_EGRESS_AUTH_REQUIRED: t('eac.network.egressAuth'),
-        EAC_EGRESS_INACTIVE: t('eac.network.egressInactive'), EAC_EGRESS_INVALID: t('eac.network.egressInvalid'),
-      })[egress?.code ?? egress?.lastError] ?? ''
-      const failed = Boolean(egressMessage || egress?.lastError)
-      const gatewayText = ({ reachable: t('eac.network.reachable'), unreachable: t('eac.pillUnreachable'), unconfigured: t('eac.network.unconfigured') })[gateway] ?? t('eac.network.unknown')
+      const { diagnosticsOpen, diagnosticsBusy, diagnosticsError, openDiagnostics } = eacLogin
+      const network = auth?.diagnostics ?? auth?.network
+      const gateway = eacGateway(auth)
+      const egress = network?.egress ?? settings?.egress
+      const outletCode = eacOutletMessage(network?.code, t) ? network.code : egress?.code
+      const lastError = outletCode && outletCode !== 'EAC_EGRESS_DISABLED' ? outletCode
+        : egress?.lastError || (egress?.error ? 'unknown' : '')
+      const egressMessage = eacOutletMessage(lastError, t)
+      const message = eacProbeMessage(network, t) || (!diagnosticsOpen && egressMessage)
+      const mode = egress?.mode ?? settings?.egress?.mode
+      const gatewayText = gateway === 'reachable' ? t('eac.network.reachable') : gateway === 'unreachable' ? t('eac.pillUnreachable')
+        : gateway === 'unconfigured' ? t('eac.network.unconfigured') : t('eac.network.unknown')
       return h('div', { id: 'ofm-eac-diagnostics', className: 'ofm_eacdiag', 'aria-label': t('eac.network.title') },
         h('div', { className: 'ofm_row' },
           h('b', null, t('eac.network.title')),
           h(Pill, { tone: gateway === 'reachable' ? 'ok' : 'warn' }, gatewayText),
           h(Button, { kind: 'ghost', disabled: diagnosticsBusy, onClick: openDiagnostics }, diagnosticsBusy ? t('loading') : t('eac.network.open'))),
+        message ? h('p', { className: 'ofm_note' }, message) : null,
         diagnosticsOpen ? h('div', { className: 'ofm_eacdiagbody', role: 'status', 'aria-live': 'polite' },
           h('dl', { className: 'ofm_eacdiagreadings' },
             h('dt', null, t('eac.network.gateway')), h('dd', null, gatewayText),
-            h('dt', null, t('eac.network.egress')), h('dd', null, egress === null ? t('eac.network.unknown')
-              : egressMessage ? egressMessage : failed ? t('eac.network.egressFailedLabel') : egress.active ? t('eac.network.enabled') : t('eac.network.disabledLabel')),
-            h('dt', null, t('eac.network.mode')), h('dd', null, egress?.mode === 'client' ? t('eac.network.mode.client') : egress?.mode === 'subscription' ? t('eac.network.mode.subscription') : t('eac.network.mode.system')),
+            h('dt', null, t('eac.network.egress')), h('dd', null, !egress ? t('eac.network.unknown')
+              : egress.active ? t('eac.network.enabled') : lastError ? t('eac.network.unknown') : t('eac.network.disabledLabel')),
+            h('dt', null, t('eac.network.mode')), h('dd', null, mode === 'client' ? t('eac.network.mode.client')
+              : mode === 'subscription' ? t('eac.network.mode.subscription')
+              : mode === 'system-or-direct' || egress?.source === 'direct' || egress?.source === 'system' ? t('eac.network.mode.system') : t('eac.network.unknown')),
             h('dt', null, t('eac.network.source')), h('dd', null, egress?.source === 'custom' ? t('eac.network.source.custom')
               : egress?.source === 'environment' ? t('eac.network.source.environment')
               : egress?.source === 'system' ? t('eac.network.source.system')
               : egress?.source === 'direct' ? t('eac.network.source.direct') : t('eac.network.unknown')),
-            h('dt', null, t('eac.network.lastError')), h('dd', null, failed ? t('eac.network.egressFailedLabel') : t('eac.network.noError'))),
+            h('dt', null, t('eac.network.lastError')), h('dd', null, lastError === 'EAC_EGRESS_UNRESPONSIVE'
+              ? t('eac.network.egressFailedLabel') : egressMessage || (lastError ? t('eac.network.unknown') : t('eac.network.noError')))),
           h('p', { className: 'ofm_note' }, t('eac.network.region')),
           h('p', { className: 'ofm_note' }, t('eac.network.proxyHelp')),
           diagnosticsError ? h('p', { className: 'ofm_note', role: 'alert' }, diagnosticsError) : null,
@@ -10787,7 +10944,7 @@ function compareVersions(a, b) {
           : null,
         h(Pill, { tone: !auth.unverified && auth.starred === true ? 'ok' : 'warn' },
           auth.unverified || typeof auth.starred !== 'boolean' ? t('eac.starUnknown') : auth.starred ? t('eac.starred') : t('eac.notStarred')),
-        auth.unverified === true ? h(Pill, { tone: 'warn' }, auth.verificationFailure === 'gateway-unreachable'
+        auth.unverified === true ? h(Pill, { tone: 'warn' }, eacGateway(auth) === 'unreachable'
           ? t('eac.pillUnreachable') : t('eac.pillUnverified')) : null)
     }
 
@@ -10821,9 +10978,10 @@ function compareVersions(a, b) {
             ? h('p', { className: 'ofm_note', role: 'status' }, t('eac.requestBodyRecorded'))
             : h(Button, { kind: 'ghost', onClick: acknowledgeBody }, t('eac.requestBodyAck')),
           bodyAckFailed ? h('p', { className: 'ofm_note', role: 'alert' }, t('eac.requestBodySaveFailed')) : null),
-        auth.authorized === true
+        auth.authorized === true || (auth.unverified && auth.local && auth.authorized === undefined)
           ? h('div', { className: 'ofm_row' },
-            h('span', { className: 'ofm_note' }, t('eac.loggedIn').replace('{login}', auth.login !== '' && auth.login !== undefined ? auth.login : '—').replace('{when}', ago(auth.lastCheck, t.locale))),
+            h('span', { className: 'ofm_note' }, (auth.authorized ? t('eac.loggedIn') : t('eac.localAccount'))
+              .replace('{login}', auth.login || '—').replace('{when}', ago(auth.lastCheck, t.locale))),
             h(Button, { disabled: busy, onClick: refresh }, t('eac.recheck')),
             h(Button, { disabled: busy, onClick: logout }, t('eac.logout')))
           : h('div', { className: 'ofm_row' },
@@ -11685,10 +11843,12 @@ function compareVersions(a, b) {
       desktop: { repo: 'https://github.com/Ebony-Vinyl/EAC-Desktop', extra: 'https://github.com/Ebony-Vinyl/EAC-Desktop/releases' },
       pack: { repo: 'https://github.com/Ebony-Vinyl/EAC-Pack', extra: 'https://github.com/Ebony-Vinyl/EAC-Pack#git-安装' },
       designWorld: { repo: 'https://github.com/Ebony-Vinyl/EAC-design-world', extra: 'https://github.com/Ebony-Vinyl/EAC-design-world#安装' },
+      ajk: { repo: 'https://github.com/zixin947/ajk', extra: 'https://github.com/zixin947/ajk#安装' },
     }
     const RECO_DESKTOP_MARK = 'M1.4 3.1h13.2a.7.7 0 01.7.7v6a.7.7 0 01-.7.7H1.4a.7.7 0 01-.7-.7v-6a.7.7 0 01.7-.7zM5.6 12h4.8v1.4H5.6z'
     const RECO_PACK_MARK = 'M8 1.2l6.3 3.2L8 7.6 1.7 4.4 8 1.2zM12.9 7.3l1.4.7L8 11.2 1.7 8l1.4-.7L8 9.8l4.9-2.5zM12.9 10.6l1.4.7L8 14.5 1.7 11.3l1.4-.7L8 13.1l4.9-2.5z'
     const RECO_DESIGN_MARK = 'M2.6 1.6h7.1l3.7 3.7v7.1a2 2 0 01-2 2H2.6a2 2 0 01-2-2V3.6a2 2 0 012-2zm.9 1.9v7.6h9V6.1h-2.5a1 1 0 01-1-1V3.5H3.5zm8.7 2.1h.6v-1.4l-.6-.6v2zM4.2 7.1h7.6a.7.7 0 010 1.4H4.2a.7.7 0 010-1.4zm0 3h5.2a.7.7 0 010 1.4H4.2a.7.7 0 010-1.4z'
+    const RECO_AJK_MARK = 'M6 1h4l1 1.5h3a.75.75 0 010 1.5H2a.75.75 0 010-1.5h3L6 1zM3 5h10l-.8 8.4a1.5 1.5 0 01-1.5 1.4H5.3a1.5 1.5 0 01-1.5-1.4L3 5zm3 1.5v6h1.2v-6H6zm2.8 0v6H10v-6H8.8z'
     const RECO_EXT_MARK = 'M3.75 2A1.75 1.75 0 002 3.75v8.5C2 13.216 2.784 14 3.75 14h8.5A1.75 1.75 0 0014 12.25v-4.5a.75.75 0 00-1.5 0v4.5a.25.25 0 01-.25.25h-8.5a.25.25 0 01-.25-.25v-8.5a.25.25 0 01.25-.25h4.5a.75.75 0 000-1.5h-4.5zM9.5 2a.75.75 0 000 1.5h2.19L7.22 7.97a.75.75 0 101.06 1.06l4.47-4.47v2.19a.75.75 0 001.5 0v-4a.75.75 0 00-.75-.75h-4z'
 
     /** 2,034 — a star count is read, not computed, so it keeps its separators. */
@@ -11817,6 +11977,15 @@ function compareVersions(a, b) {
             body: t('picks.design.body'),
             chips: [t('picks.design.tag1'), t('picks.design.tag2'), t('picks.design.tag3'), t('picks.design.tag4')],
             repoUrl: RECO_LINKS.designWorld.repo, extraUrl: RECO_LINKS.designWorld.extra, extraLabel: t('picks.getDesign'),
+          }),
+          h(RecoCard, {
+            t, effects: props.effects, index: 3, stat: statOf('ajk'), mark: RECO_AJK_MARK,
+            name: 'AJK', repo: 'zixin947/ajk',
+            badge: t('picks.ajk.badge'),
+            tagline: t('picks.ajk.tagline'),
+            body: t('picks.ajk.body'),
+            chips: [t('picks.ajk.tag1'), t('picks.ajk.tag2'), t('picks.ajk.tag3'), t('picks.ajk.tag4')],
+            repoUrl: RECO_LINKS.ajk.repo, extraUrl: RECO_LINKS.ajk.extra, extraLabel: t('picks.getAjk'),
           })),
         picks.status === 'error' ? h('p', { className: 'ofm_reconote' }, t('picks.liveFailed')) : null,
         h('p', { className: 'ofm_reconote' }, t('picks.foot')))
