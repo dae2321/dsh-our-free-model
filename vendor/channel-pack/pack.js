@@ -41632,8 +41632,12 @@ var TRAE_AGENT_V3_IDE_VERSION = "3.4.38";
 var TRAE_AGENT_V3_VERSION_CODE = "20261124";
 var TRAE_AGENT_V3_APP_ID = "6eefa01c-1036-4c7e-9ca5-d891f63bfcd8";
 var TRAE_AGENT_V3_MIN_AVAILABLE_TOOLS = 16;
+var TRAE_AGENT_V3_HISTORY_LIMIT_CODE = 4000105;
+var TRAE_AGENT_V3_DEFAULT_HISTORY_TTL_MS = 30 * 6e4;
 var MAX_PENDING_TASKS = 512;
+var MAX_HISTORY_SNAPSHOTS = 512;
 var taskContexts = /* @__PURE__ */ new Map();
+var historySnapshots = /* @__PURE__ */ new Map();
 function rememberAgentV3TaskContext(key, context) {
   if (key === "") return;
   taskContexts.delete(key);
@@ -41645,6 +41649,278 @@ function takeAgentV3TaskContext(key) {
 }
 function forgetAgentV3TaskContext(key) {
   if (key !== "") taskContexts.delete(key);
+}
+function agentV3HistoryTtlMs() {
+  const raw = process.env.DSH_TRAE_AGENT_V3_HISTORY_TTL_MS;
+  if (raw !== void 0) {
+    const parsed = Number(raw.trim());
+    if (Number.isFinite(parsed) && parsed > 0) return Math.floor(parsed);
+  }
+  return TRAE_AGENT_V3_DEFAULT_HISTORY_TTL_MS;
+}
+function agentV3HistoryKey(userId, conversationId, sourceId = "trae-agent-v3") {
+  const uid = userId.trim();
+  const conv = conversationId.trim();
+  if (uid === "" || conv === "") return "";
+  return `${sourceId}:${uid}:${conv}`;
+}
+function rememberAgentV3HistorySnapshot(key, snapshot) {
+  if (key === "") return;
+  const normalized = {
+    conversationId: snapshot.conversationId,
+    historyIds: [...new Set(snapshot.historyIds.filter((id) => typeof id === "string" && id.trim() !== ""))],
+    covered: snapshot.covered,
+    prefixHash: snapshot.prefixHash,
+    partial: snapshot.partial === true,
+    updatedAt: Number.isFinite(snapshot.updatedAt) ? snapshot.updatedAt : Date.now(),
+    ...Array.isArray(snapshot.digests) ? { digests: snapshot.digests.map((entry) => ({ ...entry })) } : {},
+    ...Array.isArray(snapshot.segments) ? {
+      segments: snapshot.segments.filter((seg) => seg !== null && typeof seg === "object" && Number.isFinite(seg.after) && seg.after >= 0).map((seg) => ({
+        after: Math.floor(seg.after),
+        ids: [...new Set((seg.ids ?? []).filter((id) => typeof id === "string" && id.trim() !== ""))]
+      }))
+    } : {}
+  };
+  historySnapshots.delete(key);
+  historySnapshots.set(key, normalized);
+  if (historySnapshots.size > MAX_HISTORY_SNAPSHOTS) historySnapshots.delete(historySnapshots.keys().next().value);
+}
+function takeAgentV3HistorySnapshot(key, now = Date.now(), ttlMs2 = agentV3HistoryTtlMs()) {
+  if (key === "") return void 0;
+  const snapshot = historySnapshots.get(key);
+  if (snapshot === void 0) return void 0;
+  if (now - snapshot.updatedAt > ttlMs2) {
+    historySnapshots.delete(key);
+    return void 0;
+  }
+  return {
+    ...snapshot,
+    historyIds: [...snapshot.historyIds],
+    ...snapshot.segments === void 0 ? {} : { segments: snapshot.segments.map((seg) => ({ after: seg.after, ids: [...seg.ids] })) }
+  };
+}
+function forgetAgentV3HistorySnapshot(key) {
+  if (key !== "") historySnapshots.delete(key);
+}
+function agentV3PrefixHash(messages, system, covered) {
+  const list = Array.isArray(messages) ? messages : [];
+  const slice = covered <= 0 ? [] : list.slice(0, Math.min(covered, list.length));
+  return createHash6("sha256").update(JSON.stringify({ system: system ?? "", messages: slice })).digest("hex");
+}
+function tailStartsNonTool(messages, from) {
+  const tail = messages.slice(from);
+  const firstMeaningful = tail.find((message) => {
+    const role = String(message?.role ?? "").trim().toLowerCase();
+    return role !== "system" && role !== "developer";
+  });
+  if (firstMeaningful === void 0) return false;
+  const firstRole = String(firstMeaningful?.role ?? "").trim().toLowerCase();
+  return firstRole !== "tool" && firstRole !== "function";
+}
+function agentV3IncrementalPlan(snapshot, messages, system) {
+  if (snapshot === void 0) return void 0;
+  if (snapshot.partial) return void 0;
+  if (snapshot.historyIds.length === 0) return void 0;
+  if (snapshot.covered <= 0) return void 0;
+  if (!Array.isArray(messages)) return void 0;
+  const list = messages;
+  const digests = snapshot.digests ?? [];
+  let matched = 0;
+  const limit = Math.min(digests.length, list.length);
+  while (matched < limit && agentV3MessageDigest(list[matched]).h === digests[matched].h) matched += 1;
+  const prefixHashOk = agentV3PrefixHash(list, system, snapshot.covered) === snapshot.prefixHash;
+  const strict = list.length > snapshot.covered && prefixHashOk && (digests.length === 0 || matched >= snapshot.covered) && tailStartsNonTool(list, snapshot.covered);
+  if (strict) {
+    return {
+      covered: snapshot.covered,
+      historyIds: [...snapshot.historyIds],
+      segments: (snapshot.segments ?? []).map((seg) => ({ after: seg.after, ids: [...seg.ids] })),
+      exactPrefix: true
+    };
+  }
+  if (matched <= 0) return void 0;
+  const segments = snapshot.segments ?? [];
+  let pick;
+  for (const seg of segments) {
+    if (seg.after > matched) break;
+    pick = seg;
+  }
+  if (pick === void 0 || pick.after <= 0) return void 0;
+  if (list.length <= pick.after) return void 0;
+  if (!tailStartsNonTool(list, pick.after)) return void 0;
+  const historyIds = [];
+  const kept = [];
+  for (const seg of segments) {
+    if (seg.after > pick.after) break;
+    kept.push({ after: seg.after, ids: [...seg.ids] });
+    for (const id of seg.ids) if (!historyIds.includes(id)) historyIds.push(id);
+  }
+  if (historyIds.length === 0) return void 0;
+  return { covered: pick.after, historyIds, segments: kept, exactPrefix: false };
+}
+function agentV3MessageDigest(message) {
+  const record = message;
+  const role = String(record?.role ?? "").trim().toLowerCase();
+  const raw = JSON.stringify(message ?? null);
+  return { h: createHash6("sha256").update(raw).digest("hex").slice(0, 16), r: role, n: raw.length };
+}
+function isAgentV3HistoryLimitFields(raw) {
+  if (raw === null || typeof raw !== "object") return false;
+  const record = raw;
+  const { code, message } = traeErrorFields(record);
+  if (code === TRAE_AGENT_V3_HISTORY_LIMIT_CODE) return true;
+  const candidates = [
+    record.code,
+    record.Code,
+    record.error?.code,
+    record.error?.Code,
+    record.ResponseMetadata?.Error?.Code,
+    record.ResponseMetadata?.Error?.code
+  ];
+  for (const candidate of candidates) {
+    if (candidate === TRAE_AGENT_V3_HISTORY_LIMIT_CODE || candidate === String(TRAE_AGENT_V3_HISTORY_LIMIT_CODE)) return true;
+  }
+  return typeof message === "string" && /(?:^|\b(?:error\s+)?code["']?\s*[:=]\s*["']?)4000105(?![\w.-])/i.test(message);
+}
+function isAgentV3HistoryLimitError(status, body) {
+  if (status < 400) return false;
+  try {
+    const parsed = JSON.parse(body);
+    if (isAgentV3HistoryLimitFields(parsed)) return true;
+  } catch {
+  }
+  return /(?:^|\b(?:error\s+)?code["']?\s*[:=]\s*["']?)4000105(?![\w.-])/i.test(body);
+}
+function extractHistoryId(raw) {
+  const candidates = [raw.history_data?.history_id, raw.history_id, raw.data?.history_id];
+  for (const value of candidates) {
+    if (typeof value === "string" && value.trim() !== "") return value.trim();
+    if (typeof value === "number" && Number.isSafeInteger(value) && value !== 0) return String(value);
+  }
+  return void 0;
+}
+var PEEK_LIMIT_MAX_BYTES = 64 * 1024;
+async function peekAgentV3HistoryLimit(response) {
+  if (!response.ok) {
+    let text2 = "";
+    try {
+      text2 = await response.clone().text();
+    } catch {
+      return { limited: false, response };
+    }
+    if (isAgentV3HistoryLimitError(response.status, text2)) {
+      void response.body?.cancel().catch(() => {
+      });
+      return { limited: true };
+    }
+    return { limited: false, response };
+  }
+  if (response.body === null) return { limited: false, response };
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  const buffered = [];
+  let bufferedBytes = 0;
+  let text = "";
+  let hitLimit = false;
+  let done = false;
+  try {
+    let scanOffset = 0;
+    for (; ; ) {
+      const chunk = await reader.read();
+      if (chunk.done) {
+        done = true;
+        text += decoder.decode() + "\n\n";
+      } else {
+        buffered.push(chunk.value);
+        bufferedBytes += chunk.value.byteLength;
+        text += decoder.decode(chunk.value, { stream: true });
+      }
+      let stopScanning = false;
+      while (scanOffset < text.length) {
+        const rest = text.slice(scanOffset);
+        const sepMatch = /\r?\n\r?\n/.exec(rest);
+        if (sepMatch === null) break;
+        const frame = rest.slice(0, sepMatch.index);
+        scanOffset += sepMatch.index + sepMatch[0].length;
+        let eventName = "message";
+        let dataStr = "";
+        for (const line2 of frame.split(/\r?\n/)) {
+          const trimmed = line2.trim();
+          if (trimmed.startsWith("event:")) eventName = trimmed.slice(6).trim();
+          else if (trimmed.startsWith("data:")) dataStr += trimmed.slice(5);
+        }
+        if (eventName === "error" || eventName === "output" || eventName === "message") {
+          try {
+            const parsed = JSON.parse(dataStr.trim());
+            if (isAgentV3HistoryLimitFields(parsed)) hitLimit = true;
+          } catch {
+          }
+          stopScanning = true;
+          break;
+        }
+        if (eventName !== "task_created" && eventName !== "history") {
+          stopScanning = true;
+          break;
+        }
+      }
+      if (done || stopScanning || bufferedBytes >= PEEK_LIMIT_MAX_BYTES) break;
+    }
+  } catch (error) {
+    try {
+      reader.releaseLock();
+    } catch {
+    }
+    throw error;
+  }
+  if (hitLimit) {
+    try {
+      await reader.cancel().catch(() => {
+      });
+    } catch {
+    }
+    try {
+      reader.releaseLock();
+    } catch {
+    }
+    return { limited: true };
+  }
+  const replay = new ReadableStream({
+    start(controller) {
+      for (const chunk of buffered) controller.enqueue(chunk);
+      if (done) {
+        try {
+          reader.releaseLock();
+        } catch {
+        }
+        controller.close();
+      }
+    },
+    async pull(controller) {
+      try {
+        const next = await reader.read();
+        if (next.done) {
+          try {
+            reader.releaseLock();
+          } catch {
+          }
+          controller.close();
+        } else {
+          controller.enqueue(next.value);
+        }
+      } catch (error) {
+        try {
+          reader.releaseLock();
+        } catch {
+        }
+        controller.error(error);
+      }
+    },
+    cancel(reason) {
+      return reader.cancel(reason).catch(() => {
+      });
+    }
+  });
+  return { limited: false, response: new Response(replay, { status: response.status, headers: response.headers }) };
 }
 var TRAE_AGENT_V3_SESSION_MAX_USES = 3;
 var MAX_TRACKED_AGENT_V3_SESSIONS = 256;
@@ -41670,6 +41946,9 @@ function allocateAgentV3SessionId(baseSessionId) {
   }
   state.uses += 1;
   return state.current;
+}
+function currentAgentV3SessionId(baseSessionId) {
+  return agentV3Sessions.get(baseSessionId)?.current;
 }
 function forceNextAgentV3SessionId(baseSessionId) {
   const state = agentV3Sessions.get(baseSessionId);
@@ -42040,13 +42319,16 @@ function formatTranscript(messages) {
 }
 function buildAgentV3Body(messages, model, options) {
   const list = Array.isArray(messages) ? messages : [];
+  const incremental = options.incremental === true;
   const systemParts = [];
-  if (typeof options.system === "string" && options.system.length > 0) systemParts.push(options.system);
-  for (const message of list) {
-    const role = String(message?.role ?? "").trim().toLowerCase();
-    if (role === "system" || role === "developer") {
-      const text = contentText(message?.content);
-      if (text.length > 0) systemParts.push(text);
+  if (!incremental) {
+    if (typeof options.system === "string" && options.system.length > 0) systemParts.push(options.system);
+    for (const message of list) {
+      const role = String(message?.role ?? "").trim().toLowerCase();
+      if (role === "system" || role === "developer") {
+        const text = contentText(message?.content);
+        if (text.length > 0) systemParts.push(text);
+      }
     }
   }
   const systemPrompt = systemParts.join("\n\n");
@@ -42054,7 +42336,8 @@ function buildAgentV3Body(messages, model, options) {
     formatTranscript(list),
     Math.max(0, TRAE_AGENT_V3_PROMPT_MAX_BYTES - utf8Bytes(AGENT_V3_TRANSCRIPT_HEADER))
   );
-  const prompt = `${AGENT_V3_TRANSCRIPT_HEADER}${transcript}`;
+  const prompt = incremental ? transcript : `${AGENT_V3_TRANSCRIPT_HEADER}${transcript}`;
+  const historyIdList = Array.isArray(options.historyIdList) ? [...new Set(options.historyIdList.filter((id) => typeof id === "string" && id.trim() !== ""))] : [];
   const imageIds = Array.isArray(options.imageIds) ? options.imageIds : [];
   const userMessages = [{ type: "text", text_content: prompt }];
   const queryItems = [{ type: "text", data: { content: prompt } }];
@@ -42123,7 +42406,7 @@ function buildAgentV3Body(messages, model, options) {
       messages: userMessages,
       query
     },
-    history_id_list: [],
+    history_id_list: historyIdList,
     missing_history: null,
     // 真实工具保留在列表里；不足门槛时补占位槽，并与 mcp_tool_list /
     // mcp_tool_name 同步声明。
@@ -42169,9 +42452,13 @@ function translateAgentV3Response(response, options) {
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
+  const taskKey = options.taskKey ?? options.conversationId;
+  const sessionId = options.sessionId ?? options.taskContext?.sessionId;
   let taskId = options.taskContext?.taskId;
   let agentRunId = options.taskContext?.agentRunId;
   const slots = /* @__PURE__ */ new Map();
+  const collectedHistoryIds = [];
+  const seenHistoryIds = /* @__PURE__ */ new Set();
   let lengthLimit = false;
   let closed = false;
   let terminal;
@@ -42207,16 +42494,23 @@ data: ${JSON.stringify(data)}
         }
         if (calls.length > 0) send("output", { tool_calls: calls });
         if (calls.length > 0 && taskId !== void 0) {
-          rememberAgentV3TaskContext(options.conversationId, {
+          rememberAgentV3TaskContext(taskKey, {
             taskId,
             ...agentRunId === void 0 ? {} : { agentRunId },
             conversationId: options.conversationId,
+            ...sessionId === void 0 ? {} : { sessionId },
             pendingToolCallIds: calls.map((call) => String(call.id)),
             toolNames
           });
         } else if (calls.length === 0) {
-          forgetAgentV3TaskContext(options.conversationId);
+          forgetAgentV3TaskContext(taskKey);
         }
+        options.onTurnComplete?.({
+          historyIds: [...collectedHistoryIds],
+          hasToolCalls: calls.length > 0,
+          ...taskId === void 0 ? {} : { taskId },
+          ...agentRunId === void 0 ? {} : { agentRunId }
+        });
         send("done", { finish_reason: lengthLimit ? "length" : calls.length > 0 ? "tool_calls" : "stop" });
         closed = true;
         controller.close();
@@ -42229,7 +42523,7 @@ data: ${JSON.stringify(data)}
         }
         closed = true;
         slots.clear();
-        forgetAgentV3TaskContext(options.conversationId);
+        forgetAgentV3TaskContext(taskKey);
         if (terminal === "error") {
           controller.close();
           return;
@@ -42240,6 +42534,14 @@ data: ${JSON.stringify(data)}
         if (event === "task_created") {
           if (typeof raw.task_id === "string") taskId = raw.task_id;
           if (typeof raw.agent_run_id === "string") agentRunId = raw.agent_run_id;
+          return;
+        }
+        if (event === "history") {
+          const historyId = extractHistoryId(raw);
+          if (historyId !== void 0 && !seenHistoryIds.has(historyId)) {
+            seenHistoryIds.add(historyId);
+            collectedHistoryIds.push(historyId);
+          }
           return;
         }
         if (event === "thought") {
@@ -42352,7 +42654,7 @@ data: ${JSON.stringify(data)}
         if (!closed) {
           closed = true;
           slots.clear();
-          forgetAgentV3TaskContext(options.conversationId);
+          forgetAgentV3TaskContext(taskKey);
           controller.error(error);
         }
       } finally {
@@ -42370,7 +42672,7 @@ data: ${JSON.stringify(data)}
     cancel() {
       closed = true;
       slots.clear();
-      forgetAgentV3TaskContext(options.conversationId);
+      forgetAgentV3TaskContext(taskKey);
       return reader.cancel().catch(() => {
       });
     }
@@ -42383,6 +42685,7 @@ data: ${JSON.stringify(data)}
 }
 
 // vendor/channel-pack/src/trae-adapter.ts
+var incrementalLogged = /* @__PURE__ */ new Set();
 var TRAE_EFFORT_NAMES = {
   light: "Light",
   minimal: "Minimal",
@@ -43325,16 +43628,20 @@ var TraeAdapter = class extends LlmAdapter3 {
     const currentResults = this.agentV3Enabled ? [] : void 0;
     const wireMessages = serializeTraeMessages(options.messages, imageUrls, currentResults);
     let sentBudget = 0;
+    let wireBillingSession;
     const sendFor = async (active2, first = false) => {
       if (!first || !cancelledAtEntry) signal?.throwIfAborted();
       const route = routeForAccount(active2);
       const sent = await this.send(active2, options, wireMessages, route, currentAccountId, billing?.sessionId, legacy?.channel, currentResults);
       sentBudget = sent.maxTokens;
+      if (sent.billingSessionId !== void 0) {
+        wireBillingSession = { uid: active2.uid ?? "", sessionId: sent.billingSessionId };
+      }
       return sent.response;
     };
     const billingContextFor = (active2) => {
       if (!billing || !active2.uid || !active2.access_token) return void 0;
-      const upstreamSessionId = traeConversationId(active2, billing.sessionId);
+      const upstreamSessionId = wireBillingSession !== void 0 && wireBillingSession.uid === active2.uid ? wireBillingSession.sessionId : traeConversationId(active2, billing.sessionId);
       return {
         ...billing,
         ...upstreamSessionId === void 0 ? {} : { sessionId: upstreamSessionId },
@@ -43592,8 +43899,10 @@ var TraeAdapter = class extends LlmAdapter3 {
     const maxTokens = options.maxTokens !== void 0 && Number.isFinite(options.maxTokens) && options.maxTokens > 0 ? Math.min(options.maxTokens, modelMaxTokens) : modelMaxTokens;
     const selectedChannel = route.meta?.function || legacyChannel;
     if (currentResults && (!selectedChannel || selectedChannel === "solo_agent")) {
-      const response = await this.sendAgentV3(credential, options, wireMessages, accountId, sessionId, currentResults);
-      if (response !== void 0) return { response, maxTokens: 0 };
+      const sent = await this.sendAgentV3(credential, options, wireMessages, accountId, sessionId, currentResults);
+      if (sent !== void 0) {
+        return { response: sent.response, maxTokens: 0, ...sent.sessionId === void 0 ? {} : { billingSessionId: sent.sessionId } };
+      }
     }
     openaiBody.max_tokens = maxTokens;
     openaiBody.context_window_size = contextWindow;
@@ -43663,19 +43972,46 @@ var TraeAdapter = class extends LlmAdapter3 {
       deviceType: this.product.deviceType,
       osVersion: this.product.osVersion
     };
-    const upstreamSessionId = traeConversationId(credential, sessionId);
+    const hasHostSession = typeof sessionId === "string" && sessionId.trim().length > 0;
+    const upstreamSessionId = hasHostSession ? traeConversationId(credential, sessionId) : void 0;
     const conversationId = agentV3ConversationId(upstreamSessionId);
+    const historyKey = hasHostSession ? agentV3HistoryKey(uid, conversationId) : "";
+    const taskKey = historyKey !== "" ? historyKey : conversationId;
     const toolSpecs = buildAgentV3ToolSpecs(options.tools);
     const knownTools = new Set(toolSpecs.known);
-    const trackedFetch = (input, init) => dispatchAttempt(() => {
-      options.signal?.throwIfAborted();
-      const dispatched = options[TRAE_DISPATCH_ACCOUNT];
-      if (dispatched) dispatched.id = accountId;
-      if (accountId) reportLedgerAccount(this.product.id, accountId);
-      return this.fetchImpl(input, { ...init, signal: options.signal });
-    }, accountId);
+    let agentV3Dispatched = false;
+    const trackedFetch = (input, init) => {
+      if (agentV3Dispatched) return this.fetchImpl(input, { ...init, signal: options.signal });
+      agentV3Dispatched = true;
+      return dispatchAttempt(() => {
+        options.signal?.throwIfAborted();
+        const dispatched = options[TRAE_DISPATCH_ACCOUNT];
+        if (dispatched) dispatched.id = accountId;
+        if (accountId) reportLedgerAccount(this.product.id, accountId);
+        return this.fetchImpl(input, { ...init, signal: options.signal });
+      }, accountId);
+    };
+    const rememberTurn = (base, info, covered) => {
+      if (historyKey === "") return;
+      const mergedIds = [...base?.historyIds ?? [], ...info.historyIds];
+      if (mergedIds.length === 0) return;
+      const segments = [
+        ...(base?.segments ?? []).map((seg) => ({ after: seg.after, ids: [...seg.ids] })),
+        { after: covered, ids: [...info.historyIds] }
+      ];
+      rememberAgentV3HistorySnapshot(historyKey, {
+        conversationId,
+        historyIds: mergedIds,
+        covered,
+        prefixHash: agentV3PrefixHash(wireMessages, options.system, covered),
+        partial: info.hasToolCalls,
+        updatedAt: Date.now(),
+        digests: wireMessages.slice(0, covered).map(agentV3MessageDigest),
+        segments
+      });
+    };
     try {
-      const context = takeAgentV3TaskContext(conversationId);
+      const context = takeAgentV3TaskContext(taskKey);
       if (toolResults.length > 0 && context !== void 0) {
         const pending = new Set(context.pendingToolCallIds);
         const chosen = toolResults.filter((result) => pending.has(result.toolCallId));
@@ -43702,13 +44038,31 @@ var TraeAdapter = class extends LlmAdapter3 {
               ...images.length > 0 ? { images } : {}
             });
           }
+          const commitSessionId = context.sessionId ?? (upstreamSessionId === void 0 ? void 0 : currentAgentV3SessionId(upstreamSessionId)) ?? upstreamSessionId;
           const response2 = await commitAgentV3ToolCallResult(trackedFetch, this.product.agentHost, identity, hints, {
             conversationId: context.conversationId || conversationId,
             taskId: context.taskId,
             ...context.agentRunId === void 0 ? {} : { agentRunId: context.agentRunId },
             results
           });
-          return response2.ok ? translateAgentV3Response(response2, { conversationId, knownTools, taskContext: context }) : response2;
+          return {
+            response: response2.ok ? translateAgentV3Response(response2, {
+              conversationId,
+              taskKey,
+              ...commitSessionId === void 0 ? {} : { sessionId: commitSessionId },
+              knownTools,
+              taskContext: context,
+              onTurnComplete: (info) => {
+                const prev = takeAgentV3HistorySnapshot(historyKey);
+                rememberTurn(
+                  prev === void 0 ? void 0 : { historyIds: prev.historyIds, segments: prev.segments },
+                  info,
+                  wireMessages.length
+                );
+              }
+            }) : response2,
+            ...commitSessionId === void 0 ? {} : { sessionId: commitSessionId }
+          };
         }
       }
       const imageIds = [];
@@ -43722,22 +44076,77 @@ var TraeAdapter = class extends LlmAdapter3 {
         this.options.logger?.warn?.(`trae: agent-v3 image upload failed (${error instanceof Error ? error.message : String(error)}); falling back to the SOLO route`);
         return void 0;
       }
-      const wireSessionId = upstreamSessionId === void 0 ? void 0 : allocateAgentV3SessionId(upstreamSessionId);
-      const body = buildAgentV3Body(wireMessages, options.model, {
-        identity,
-        conversationId,
-        ...wireSessionId === void 0 ? {} : { sessionId: wireSessionId },
-        imageIds,
-        toolSpecs,
-        ...options.system === void 0 ? {} : { system: options.system },
-        ...options.reasoningEffort === void 0 ? {} : { reasoningEffort: String(options.reasoningEffort) }
-      });
-      const response = await trackedFetch(`${this.product.agentHost}${TRAE_AGENT_V3_CREATE_PATH}`, {
-        method: "POST",
-        headers: buildAgentV3Headers(identity, hints),
-        body: JSON.stringify(body)
-      });
-      return response.ok ? translateAgentV3Response(response, { conversationId, knownTools }) : response;
+      const rotateSessionId = (fallback) => {
+        if (upstreamSessionId === void 0) return fallback;
+        forceNextAgentV3SessionId(upstreamSessionId);
+        return allocateAgentV3SessionId(upstreamSessionId);
+      };
+      const snapshot = hasHostSession ? takeAgentV3HistorySnapshot(historyKey) : void 0;
+      const plan = hasHostSession ? agentV3IncrementalPlan(snapshot, wireMessages, options.system) : void 0;
+      let useIncremental = plan !== void 0;
+      const activeHistoryIds = plan === void 0 ? [] : [...plan.historyIds];
+      const coveredBefore = plan === void 0 ? 0 : plan.covered;
+      let activeSessionId = upstreamSessionId === void 0 ? void 0 : allocateAgentV3SessionId(upstreamSessionId);
+      const sendCreate = async (incremental, reqSessionId, historyIds) => {
+        const requestMessages = incremental ? wireMessages.slice(coveredBefore) : wireMessages;
+        const body = buildAgentV3Body(requestMessages, options.model, {
+          identity,
+          conversationId,
+          ...reqSessionId === void 0 ? {} : { sessionId: reqSessionId },
+          imageIds,
+          toolSpecs,
+          historyIdList: incremental ? historyIds : [],
+          incremental,
+          ...options.system === void 0 ? {} : { system: options.system },
+          ...options.reasoningEffort === void 0 ? {} : { reasoningEffort: String(options.reasoningEffort) }
+        });
+        return trackedFetch(`${this.product.agentHost}${TRAE_AGENT_V3_CREATE_PATH}`, {
+          method: "POST",
+          headers: buildAgentV3Headers(identity, hints),
+          body: JSON.stringify(body)
+        });
+      };
+      let rawResponse = await sendCreate(useIncremental, activeSessionId, activeHistoryIds);
+      let peeked = await peekAgentV3HistoryLimit(rawResponse);
+      if (peeked.limited) {
+        options.signal?.throwIfAborted();
+        if (useIncremental) {
+          activeSessionId = rotateSessionId(activeSessionId);
+          rawResponse = await sendCreate(true, activeSessionId, activeHistoryIds);
+          peeked = await peekAgentV3HistoryLimit(rawResponse);
+        }
+        if (peeked.limited) {
+          if (useIncremental) forgetAgentV3HistorySnapshot(historyKey);
+          useIncremental = false;
+          activeHistoryIds.length = 0;
+          activeSessionId = rotateSessionId(activeSessionId);
+          rawResponse = await sendCreate(false, activeSessionId, []);
+          peeked = await peekAgentV3HistoryLimit(rawResponse);
+        }
+        if (peeked.limited) {
+          throw new LlmError9("trae: agent-v3 history incremental limit exceeded (code=4000105)", "INVALID_REQUEST", { status: 400 });
+        }
+      }
+      const response = peeked.response;
+      const finalHistoryIds = [...activeHistoryIds];
+      if (response.ok && useIncremental && historyKey !== "" && !incrementalLogged.has(historyKey)) {
+        incrementalLogged.add(historyKey);
+        this.options.logger?.warn?.(`trae: agent-v3 \u589E\u91CF\u7EED\u4F20\u5DF2\u751F\u6548\uFF08history_ids=${finalHistoryIds.length}\uFF0C\u672C\u6B21\u53EA\u53D1 ${wireMessages.length - coveredBefore} \u6761\u6D88\u606F\uFF0Csession=${activeSessionId ?? ""}\uFF09`);
+      }
+      return {
+        response: response.ok ? translateAgentV3Response(response, {
+          conversationId,
+          taskKey,
+          ...activeSessionId === void 0 ? {} : { sessionId: activeSessionId },
+          knownTools,
+          onTurnComplete: (info) => rememberTurn(
+            useIncremental && plan !== void 0 ? { historyIds: plan.historyIds, segments: plan.segments } : void 0,
+            info,
+            wireMessages.length
+          )
+        }) : response,
+        ...activeSessionId === void 0 ? {} : { sessionId: activeSessionId }
+      };
     } catch (error) {
       if (options.signal?.aborted) throw error;
       if (isTransportError3(error)) {
@@ -63118,7 +63527,7 @@ async function probeTraeCatalog(credential, signal, fetchImpl = fetch) {
   }
   throw new Error(`TRAE \u76EE\u5F55\u62C9\u53D6\u5931\u8D25\uFF1A${lastFailure || "\u7F51\u7EDC\u4E0D\u53EF\u7528"}`);
 }
-async function probeWithAdapter(entry, credential, modelId, timeoutMs, scope, fetchImpl) {
+async function probeWithAdapter(entry, credential, modelId, timeoutMs, scope, fetchImpl, traeAgentV3 = false) {
   if (!isSupportedProvider(entry.provider)) throw new Error("provider-unsupported: \u4E0D\u652F\u6301\u6B64\u6E20\u9053");
   const startedAt = Date.now();
   let signal = AbortSignal.timeout(timeoutMs);
@@ -63198,7 +63607,8 @@ async function probeWithAdapter(entry, credential, modelId, timeoutMs, scope, fe
       refresh: async () => {
       },
       ...fetchImpl === void 0 ? {} : { fetchImpl },
-      fetchRemoteModels: async () => catalog
+      fetchRemoteModels: async () => catalog,
+      product: { ...TRAE, agentV3: traeAgentV3 }
     });
   } else if (entry.provider === GEMINI.id) {
     adapter = new GeminiAdapter({
@@ -63257,13 +63667,13 @@ async function probeWithAdapter(entry, credential, modelId, timeoutMs, scope, fe
     return { modelId, ok: false, message: `\u65E0\u6CD5\u786E\u8BA4\uFF1A${message}`, ms: Date.now() - startedAt };
   }
 }
-function makeDefaultProbe(pool, timeoutMs, fetchImpl, scope = { total: AbortSignal.timeout(Math.min(timeoutMs, PROBE_TOTAL_BUDGET_MS)) }) {
+function makeDefaultProbe(pool, timeoutMs, fetchImpl, scope = { total: AbortSignal.timeout(Math.min(timeoutMs, PROBE_TOTAL_BUDGET_MS)) }, traeAgentV3) {
   return async (entry, modelId) => {
     const credential = await pool.resolveCredentialForAccount(entry.id);
     if (credential === void 0) {
       return { modelId, ok: false, message: "\u65E0\u6CD5\u786E\u8BA4\uFF1A\u51ED\u636E\u4E0D\u53EF\u7528" };
     }
-    return probeWithAdapter(entry, credential, modelId, timeoutMs, scope, fetchImpl);
+    return probeWithAdapter(entry, credential, modelId, timeoutMs, scope, fetchImpl, traeAgentV3 === true);
   };
 }
 async function retestAccount(pool, accountId, deps = {}) {
@@ -63280,7 +63690,7 @@ async function retestAccount(pool, accountId, deps = {}) {
     stillLimited: []
   };
   if (modelIds.length === 0) return result;
-  const probe = deps.probe ?? makeDefaultProbe(pool, deps.timeoutMs ?? PROBE_TIMEOUT_MS, deps.fetchImpl);
+  const probe = deps.probe ?? makeDefaultProbe(pool, deps.timeoutMs ?? PROBE_TIMEOUT_MS, deps.fetchImpl, void 0, deps.traeAgentV3);
   for (const modelId of modelIds) {
     const outcome = await probe(entry, modelId);
     if (outcome.ok) result.cleared.push(modelId);
@@ -63327,7 +63737,7 @@ async function testAccountCandidates(pool, accountId, modelIds, deps = {}) {
     const remaining = PROBE_TOTAL_BUDGET_MS - (Date.now() - startedAt);
     if (remaining <= 0) break;
     const timeoutMs = index === modelIds.length - 1 ? remaining : Math.min(remaining, PROBE_ATTEMPT_TIMEOUT_MS);
-    const probe = deps.probe ?? makeDefaultProbe(pool, timeoutMs, deps.fetchImpl, scope);
+    const probe = deps.probe ?? makeDefaultProbe(pool, timeoutMs, deps.fetchImpl, scope, deps.traeAgentV3);
     const outcome = await testAccount(pool, accountId, modelId, { ...deps, probe });
     tried.push({ modelId: outcome.modelId, ok: outcome.ok, ...outcome.message === void 0 ? {} : { message: outcome.message } });
     value ??= outcome;
@@ -63347,7 +63757,7 @@ async function testAccount(pool, accountId, modelId, deps = {}) {
   if (entry === void 0) {
     return { accountId, modelId, ok: false, message: `\u8D26\u53F7 ${accountId} \u4E0D\u5B58\u5728` };
   }
-  const probe = deps.probe ?? makeDefaultProbe(pool, deps.timeoutMs ?? PROBE_TIMEOUT_MS, deps.fetchImpl);
+  const probe = deps.probe ?? makeDefaultProbe(pool, deps.timeoutMs ?? PROBE_TIMEOUT_MS, deps.fetchImpl, void 0, deps.traeAgentV3);
   let outcome;
   try {
     outcome = await probe(entry, modelId);
@@ -66278,7 +66688,10 @@ function registerChannelPackEndpoints(ctx, pool, lobsterai, qoder, qoderCn, trae
       // 重测发一次最小对话请求：正常返回才清除标记，仍受限则保留并回报原因。
       case "account.retest": {
         const req = payload;
-        const account2 = await retestAccount(pool, req.accountId, { ...config.fetcher === void 0 ? {} : { fetchImpl: config.fetcher } });
+        const account2 = await retestAccount(pool, req.accountId, {
+          ...config.fetcher === void 0 ? {} : { fetchImpl: config.fetcher },
+          traeAgentV3: readTraeAgentV3Preference(ctx).on
+        });
         return {
           ok: true,
           value: { accounts: [account2], clearedCount: account2.cleared.length }
@@ -66288,7 +66701,10 @@ function registerChannelPackEndpoints(ctx, pool, lobsterai, qoder, qoderCn, trae
       // 停用账号也能重测（停用只影响自动选择，不影响手动排查）。
       case "account.retestAll": {
         const req = payload;
-        const value = await retestAllAccounts(pool, req.provider, { ...config.fetcher === void 0 ? {} : { fetchImpl: config.fetcher } });
+        const value = await retestAllAccounts(pool, req.provider, {
+          ...config.fetcher === void 0 ? {} : { fetchImpl: config.fetcher },
+          traeAgentV3: readTraeAgentV3Preference(ctx).on
+        });
         return { ok: true, value };
       }
       // ── 限流标记：测试（**无条件**发一次真实请求）──
@@ -66330,7 +66746,10 @@ function registerChannelPackEndpoints(ctx, pool, lobsterai, qoder, qoderCn, trae
             error: { code: "bad-request", message: `${entry.provider} \u6CA1\u6709\u53EF\u6D4B\u8BD5\u7684\u6A21\u578B` }
           };
         }
-        const value = await testAccountCandidates(pool, accountId, candidates, { ...config.fetcher === void 0 ? {} : { fetchImpl: config.fetcher } });
+        const value = await testAccountCandidates(pool, accountId, candidates, {
+          ...config.fetcher === void 0 ? {} : { fetchImpl: config.fetcher },
+          traeAgentV3: readTraeAgentV3Preference(ctx).on
+        });
         return { ok: true, value };
       }
       // ── 限流标记：重置（不发请求，直接清除）──
