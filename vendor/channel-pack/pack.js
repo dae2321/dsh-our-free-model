@@ -9378,7 +9378,7 @@ var require_client_h1 = __commonJS({
       kClosed,
       kUseMilo
     } = require_symbols();
-    var constants2 = require_constants3();
+    var constants = require_constants3();
     var { H1Parser, getMiloEnabled } = typeof esbuildDetection === "undefined" ? require_parser_h1() : {};
     var EMPTY_BUF = Buffer.alloc(0);
     var FastBuffer = Buffer[Symbol.species];
@@ -9519,7 +9519,7 @@ var require_client_h1 = __commonJS({
        */
       constructor(client, socket, { exports: exports2 }) {
         this.llhttp = exports2;
-        this.ptr = this.llhttp.llhttp_alloc(constants2.TYPE.RESPONSE);
+        this.ptr = this.llhttp.llhttp_alloc(constants.TYPE.RESPONSE);
         this.client = client;
         this.socket = socket;
         this.timeout = null;
@@ -9619,11 +9619,11 @@ var require_client_h1 = __commonJS({
             currentParser = null;
             currentBufferRef = null;
           }
-          if (ret !== constants2.ERROR.OK) {
+          if (ret !== constants.ERROR.OK) {
             const data = chunk.subarray(llhttp.llhttp_get_error_pos(this.ptr) - currentBufferPtr);
-            if (ret === constants2.ERROR.PAUSED_UPGRADE) {
+            if (ret === constants.ERROR.PAUSED_UPGRADE) {
               this.onUpgrade(data);
-            } else if (ret === constants2.ERROR.PAUSED) {
+            } else if (ret === constants.ERROR.PAUSED) {
               this.paused = true;
               socket.unshift(data);
             } else {
@@ -9658,10 +9658,10 @@ var require_client_h1 = __commonJS({
         } finally {
           currentParser = null;
         }
-        if (ret === constants2.ERROR.OK) {
+        if (ret === constants.ERROR.OK) {
           return null;
         }
-        if (ret === constants2.ERROR.PAUSED || ret === constants2.ERROR.PAUSED_UPGRADE) {
+        if (ret === constants.ERROR.PAUSED || ret === constants.ERROR.PAUSED_UPGRADE) {
           this.paused = true;
           return null;
         }
@@ -9678,7 +9678,7 @@ var require_client_h1 = __commonJS({
           const len = new Uint8Array(llhttp.memory.buffer, ptr).indexOf(0);
           message = "Response does not match the HTTP/1.1 protocol (" + Buffer.from(llhttp.memory.buffer, ptr, len).toString() + ")";
         }
-        return new HTTPParserError(message, constants2.ERROR[ret], data);
+        return new HTTPParserError(message, constants.ERROR[ret], data);
       }
       destroy() {
         assert(currentParser === null);
@@ -9900,7 +9900,7 @@ var require_client_h1 = __commonJS({
           socket[kBlocking] = false;
           client[kResume]();
         }
-        return pause2 ? constants2.ERROR.PAUSED : 0;
+        return pause2 ? constants.ERROR.PAUSED : 0;
       }
       /**
        * @param {Buffer} buf
@@ -9926,7 +9926,7 @@ var require_client_h1 = __commonJS({
         }
         this.bytesRead += buf.length;
         if (request.onResponseData(buf) === false) {
-          return constants2.ERROR.PAUSED;
+          return constants.ERROR.PAUSED;
         }
         return 0;
       }
@@ -9967,13 +9967,13 @@ var require_client_h1 = __commonJS({
         if (socket[kWriting]) {
           assert(client[kRunning] === 0);
           util.destroy(socket, new InformationalError("reset"));
-          return constants2.ERROR.PAUSED;
+          return constants.ERROR.PAUSED;
         } else if (!shouldKeepAlive) {
           util.destroy(socket, new InformationalError("reset"));
-          return constants2.ERROR.PAUSED;
+          return constants.ERROR.PAUSED;
         } else if (socket[kReset] && client[kRunning] === 0) {
           util.destroy(socket, new InformationalError("reset"));
-          return constants2.ERROR.PAUSED;
+          return constants.ERROR.PAUSED;
         } else if (client[kPipelining] == null || client[kPipelining] === 1) {
           setImmediate(client[kResume]);
         } else {
@@ -18191,7 +18191,7 @@ var require_snapshot_recorder = __commonJS({
   "node_modules/undici/lib/mock/snapshot-recorder.js"(exports, module) {
     "use strict";
     var { writeFile: writeFile2, readFile: readFile2, mkdir: mkdir2 } = __require("node:fs/promises");
-    var { dirname: dirname6, resolve: resolve2 } = __require("node:path");
+    var { dirname: dirname5, resolve: resolve2 } = __require("node:path");
     var { setTimeout: setTimeout2, clearTimeout: clearTimeout2 } = __require("node:timers");
     var { InvalidArgumentError, UndiciError } = require_errors();
     var { setHeader } = require_util();
@@ -18438,7 +18438,7 @@ var require_snapshot_recorder = __commonJS({
           throw new InvalidArgumentError("Snapshot path is required");
         }
         const resolvedPath = resolve2(path2);
-        await mkdir2(dirname6(resolvedPath), { recursive: true });
+        await mkdir2(dirname5(resolvedPath), { recursive: true });
         const data = Array.from(this.#snapshots.entries()).map(([hash, snapshot]) => ({
           hash,
           snapshot
@@ -22378,7 +22378,7 @@ var require_cache2 = __commonJS({
 var require_decompress = __commonJS({
   "node_modules/undici/lib/interceptor/decompress.js"(exports, module) {
     "use strict";
-    var { createInflate, createGunzip, createBrotliDecompress, createZstdDecompress, constants: constants2 } = __require("node:zlib");
+    var { createInflate, createGunzip, createBrotliDecompress, createZstdDecompress, constants } = __require("node:zlib");
     var { pipeline, Transform: TransformStream2 } = __require("node:stream");
     var { InvalidArgumentError, ResponseExceededMaxSizeError } = require_errors();
     var DecoratorHandler = require_decorator_handler();
@@ -22444,7 +22444,7 @@ var require_decompress = __commonJS({
       br: createBrotliDecompress,
       deflate: createInflate,
       // https://www.rfc-editor.org/rfc/rfc9659.html#section-3
-      zstd: createZstdDecompress.bind(null, { params: { [constants2.ZSTD_d_windowLogMax]: 23 } })
+      zstd: createZstdDecompress.bind(null, { params: { [constants.ZSTD_d_windowLogMax]: 23 } })
     };
     var defaultSkipStatusCodes = (
       /** @type {const} */
@@ -43614,7 +43614,6 @@ var TraeAdapter = class extends LlmAdapter3 {
     if (useRawChat) {
       bodyObj.model_name = rawModel;
       bodyObj.config_source = 1;
-      if (upstreamSessionId) bodyObj.conversation_id = upstreamSessionId;
     }
     if (upstreamSessionId) bodyObj.session_id = upstreamSessionId;
     const body = serializeTraeRequestBody(bodyObj, options.purpose, this.options.logger);
@@ -59296,6 +59295,8 @@ var MINIMAX_PANEL_SCENE = Object.freeze({
   Completed: 3,
   Broken: 4
 });
+var MINIMAX_CHECKIN_UNAVAILABLE_CODE = 1406010471;
+var MINIMAX_CHECKIN_UNAVAILABLE_MESSAGE = "\u8BE5\u8D26\u53F7\u6682\u672A\u5F00\u653E\u6BCF\u65E5\u7B7E\u5230\u79EF\u5206\uFF08\u4E0A\u6E38\u4E1A\u52A1\u7801 1406010471\uFF09";
 var MINIMAX_SIGNIN_STATUS_VALUES = Object.values(MINIMAX_SIGNIN_STATUS);
 var MINIMAX_PANEL_SCENE_VALUES = Object.values(MINIMAX_PANEL_SCENE);
 function resolveMinimaxTimezoneId(resolve2 = () => Intl.DateTimeFormat().resolvedOptions().timeZone) {
@@ -59394,6 +59395,22 @@ function minimaxPanelToCheckinStatus(panel) {
     // ⚠️ 要改先拿到 `bonus_points` 的权威语义（或真实「非连续日」样本），
     // **不要**凭猜测把它改成别的表达式。
     isStreakDay: (target?.bonusPoints ?? 0) > 0,
+    totalCredits: 0,
+    checkinDates: [],
+    activityName: "",
+    themeName: "",
+    endTime: ""
+  };
+}
+function minimaxCheckinUnavailableStatus() {
+  return {
+    active: false,
+    todayCheckedIn: false,
+    checkinUnavailable: true,
+    streakDays: 0,
+    dailyCredit: 0,
+    todayCredit: 0,
+    isStreakDay: false,
     totalCredits: 0,
     checkinDates: [],
     activityName: "",
@@ -59528,7 +59545,9 @@ async function fetchMinimaxSigninStatus(credential, fetcher = fetch, product = M
     userId,
     timezoneId: resolveMinimaxTimezoneId()
   });
-  if (!result.ok) return null;
+  if (!result.ok) {
+    return result.code === MINIMAX_CHECKIN_UNAVAILABLE_CODE ? minimaxCheckinUnavailableStatus() : null;
+  }
   const panel = parseMinimaxSigninPanel(unwrapEnvelopeData(result.payload));
   return panel === void 0 ? null : minimaxPanelToCheckinStatus(panel);
 }
@@ -59581,6 +59600,13 @@ async function claimMinimaxDailyCheckin(credential, fetcher = fetch, product = M
     timezoneId: resolveMinimaxTimezoneId()
   });
   if (!result.ok) {
+    if (result.code === MINIMAX_CHECKIN_UNAVAILABLE_CODE) {
+      return {
+        kind: "inactive",
+        actionRequired: true,
+        message: MINIMAX_CHECKIN_UNAVAILABLE_MESSAGE
+      };
+    }
     return { kind: "failed", code: result.code, message: result.message };
   }
   const data = unwrapEnvelopeData(result.payload);
@@ -60219,52 +60245,11 @@ function writeTraeAgentV3Preference(ctx, on) {
 
 // vendor/channel-pack/src/qoder-machine.ts
 import { execFileSync, spawn as spawn3 } from "node:child_process";
-import { accessSync, constants, existsSync as existsSync6, lstatSync as lstatSync2, readFileSync as readFileSync8, readdirSync as readdirSync2 } from "node:fs";
+import { existsSync as existsSync6, readFileSync as readFileSync8, readdirSync as readdirSync2 } from "node:fs";
 import { homedir as homedir3 } from "node:os";
-import { dirname as dirname4, isAbsolute as isAbsolute2, join as join8 } from "node:path";
+import { join as join8 } from "node:path";
 var RUNTIME_INFO_TIMEOUT_MS = 2e4;
 var cached;
-function umidCachePaths() {
-  const override = process.env.QODER_UMID_CACHE_PATH;
-  if (override !== void 0 && override.length > 0) return [override];
-  const paths = [];
-  const home = homedir3();
-  for (const dir of QODER_DATA_DIR_NAMES) paths.push(join8(home, dir, "umid-cache.json"));
-  const appData = process.platform === "win32" ? process.env.APPDATA : process.platform === "darwin" ? join8(home, "Library", "Application Support") : join8(home, ".config");
-  if (appData && isAbsolute2(appData)) {
-    const names = process.platform === "win32" ? ["Qoder", "Qoder CN", ...QODER_DATA_DIR_NAMES] : ["Qoder", "Qoder CN"];
-    for (const dir of names) paths.push(join8(appData, dir, "umid-cache.json"));
-  }
-  return paths;
-}
-function parseUmidCacheFile(path2) {
-  let raw;
-  try {
-    if (!lstatSync2(dirname4(path2)).isDirectory() || !lstatSync2(path2).isFile()) return void 0;
-    raw = readFileSync8(path2, "utf8");
-  } catch {
-    return void 0;
-  }
-  let parsed;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return void 0;
-  }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return void 0;
-  const cache4 = parsed;
-  if (cache4.version !== 1) return void 0;
-  if (cache4.platform !== void 0 && cache4.platform !== process.platform) return void 0;
-  if (cache4.arch !== void 0 && cache4.arch !== process.arch) return void 0;
-  const info = cache4.info;
-  if (typeof info !== "object" || info === null || Array.isArray(info)) return void 0;
-  const record = info;
-  const token = record.machineToken;
-  const type = record.machineType;
-  if (typeof token !== "string" || !/^[\x21-\x7e]+$/.test(token)) return void 0;
-  if (typeof type !== "string" || !/^[\x21-\x7e]+$/.test(type)) return void 0;
-  return { token, type };
-}
 function candidatePaths() {
   const override = process.env.QODER_MACHINE_TOKEN_PATH;
   if (override !== void 0 && override.length > 0) return [override];
@@ -60303,17 +60288,12 @@ function parseFile(path2) {
   if (typeof type !== "string" || type.length === 0) return void 0;
   return { token, type };
 }
-function cacheMachineIdentity(live) {
+async function resolveQoderMachineIdentityAsync(forceExecutable) {
+  if (cached !== void 0) return cached ?? void 0;
+  const live = await readFromRuntimeInfoAsync(forceExecutable);
   if (live !== void 0) {
     cached = live;
     return live;
-  }
-  for (const path2 of umidCachePaths()) {
-    const identity = parseUmidCacheFile(path2);
-    if (identity !== void 0) {
-      cached = identity;
-      return identity;
-    }
   }
   for (const path2 of candidatePaths()) {
     const identity = parseFile(path2);
@@ -60325,46 +60305,21 @@ function cacheMachineIdentity(live) {
   cached = null;
   return void 0;
 }
-async function resolveQoderMachineIdentityAsync(forceExecutable) {
-  if (cached !== void 0) return cached ?? void 0;
-  return cacheMachineIdentity(await readFromRuntimeInfoAsync(forceExecutable));
-}
 var QODER_DATA_DIR_NAMES = [".qoder", ".qoder-cn"];
 function findRuntimeInfoExecutable(home, dataDirNames = QODER_DATA_DIR_NAMES) {
-  const ext = process.platform === "win32" ? ".exe" : "";
-  const exeName = "runtime-info" + ext;
-  const prefix = `runtime-info-${process.platform}-${process.arch}-`;
-  const isExecutable = (file) => {
-    try {
-      if (!lstatSync2(file).isFile()) return false;
-      if (process.platform !== "win32") accessSync(file, constants.X_OK);
-      return true;
-    } catch {
-      return false;
-    }
-  };
+  const exeName = process.platform === "win32" ? "runtime-info.exe" : "runtime-info";
   for (const dirName of dataDirNames) {
     const binDir = join8(home, dirName, ".bin");
     let entries;
     try {
-      if (!lstatSync2(join8(home, dirName)).isDirectory() || !lstatSync2(binDir).isDirectory()) continue;
-      entries = readdirSync2(binDir, { withFileTypes: true });
+      entries = readdirSync2(binDir);
     } catch {
       continue;
     }
-    for (const { name: name2 } of entries) {
-      if (name2 !== exeName) {
-        if (!name2.startsWith(prefix) || !name2.endsWith(ext)) continue;
-        if (!/^[a-f0-9]+$/i.test(name2.slice(prefix.length, name2.length - ext.length))) continue;
-      }
-      const file = join8(binDir, name2);
-      if (isExecutable(file)) return file;
-    }
-    for (const entry of entries) {
-      if (!entry.isDirectory() || !entry.name.startsWith("umid-")) continue;
-      const file = join8(binDir, entry.name, exeName);
-      if (isExecutable(file)) return file;
-    }
+    const dir = entries.find((name2) => name2.startsWith("umid-"));
+    if (dir === void 0) continue;
+    const exe = join8(binDir, dir, exeName);
+    if (existsSync6(exe)) return exe;
   }
   return void 0;
 }
@@ -64324,6 +64279,7 @@ function isUnsupportedCheckin(message) {
   return message.includes("\u4E0D\u652F\u6301\u6BCF\u65E5\u7B7E\u5230") || message.includes("unsupported provider");
 }
 function isAutoCheckinExcluded(provider) {
+  if (provider === "qodercn") return true;
   return provider === ZCODE.id;
 }
 function describeRun(totals) {
@@ -64335,6 +64291,7 @@ function describeRun(totals) {
   if (totals.alreadyClaimed > 0) parts.push(`${totals.alreadyClaimed} \u4E2A\u4ECA\u5929\u5DF2\u9886`);
   if (totals.unconfirmed > 0) parts.push(`${totals.unconfirmed} \u4E2A\u672A\u786E\u8BA4`);
   if (totals.failed > 0) parts.push(`${totals.failed} \u4E2A\u5931\u8D25`);
+  if (totals.inactive > 0) parts.push(`${totals.inactive} \u4E2A\u672A\u5F00\u542F`);
   if (totals.errors > 0) parts.push(`${totals.errors} \u4E2A\u6E20\u9053\u51FA\u9519`);
   if (totals.skipped > 0) parts.push(`${totals.skipped} \u4E2A\u6E20\u9053\u4E0D\u652F\u6301\u7B7E\u5230`);
   if (parts.length === 0) return `${totals.providers} \u4E2A\u6E20\u9053\uFF1A\u6CA1\u6709\u9700\u8981\u9886\u53D6\u7684\u8D26\u53F7`;
@@ -65174,7 +65131,10 @@ function registerChannelPackEndpoints(ctx, pool, lobsterai, qoder, qoderCn, trae
       requireMinimaxFamily(provider).product,
       {
         resolve: (ref) => ctx.credentials.resolve(ref),
-        fetchStatus: (credential, product) => fetchMinimaxSigninStatus(credential, fetcher, product),
+        checkBeforeClaim: async (credential, product) => {
+          const status = await fetchMinimaxSigninStatus(credential, fetcher, product);
+          return status?.checkinUnavailable === true ? { kind: "inactive", actionRequired: true, message: MINIMAX_CHECKIN_UNAVAILABLE_MESSAGE } : status;
+        },
         claim: (credential, product) => claimMinimaxDailyCheckin(credential, fetcher, product),
         warn: (msg) => ctx.logger?.warn?.(msg)
       }
@@ -65352,8 +65312,10 @@ function registerChannelPackEndpoints(ctx, pool, lobsterai, qoder, qoderCn, trae
     const total = rows.length;
     let confirmed = 0;
     let notCheckedIn = 0;
+    let checkinUnavailable = 0;
     for (const row of rows) {
       const status = row.status;
+      if (status?.checkinUnavailable === true) checkinUnavailable += 1;
       if (!status?.active || status.actionRequired || status.todayUnknown) continue;
       if (status.todayCheckedIn === true) confirmed += 1;
       else if (status.todayCheckedIn === false) notCheckedIn += 1;
@@ -65373,6 +65335,9 @@ function registerChannelPackEndpoints(ctx, pool, lobsterai, qoder, qoderCn, trae
       state = "partial";
     } else if (notCheckedIn === total) {
       state = "not-checked-in";
+    } else if (checkinUnavailable === total) {
+      state = "unknown";
+      reason = "checkin-unavailable";
     } else {
       state = "unknown";
       reason = "status-unavailable";
@@ -71504,7 +71469,7 @@ var GeminiAuth = class extends Service9 {
 // vendor/channel-pack/src/gemini-sigstore.ts
 import { createHash as createHash14 } from "node:crypto";
 import { existsSync as existsSync10, mkdirSync as mkdirSync11, readFileSync as readFileSync13, renameSync as renameSync11, writeFileSync as writeFileSync12 } from "node:fs";
-import { dirname as dirname5, join as join14 } from "node:path";
+import { dirname as dirname4, join as join14 } from "node:path";
 var GEMINI_SIG_FILE = "gemini-sigs.json";
 var GEMINI_SIG_MAX_ENTRIES = 2e3;
 var SIG_KEY_BODY_LIMIT = 512;
@@ -71613,7 +71578,7 @@ var GeminiSigStore = class {
       2
     );
     try {
-      mkdirSync11(dirname5(this.path), { recursive: true });
+      mkdirSync11(dirname4(this.path), { recursive: true });
       const tmp = `${this.path}.tmp`;
       writeFileSync12(tmp, payload, "utf-8");
       renameSync11(tmp, this.path);
