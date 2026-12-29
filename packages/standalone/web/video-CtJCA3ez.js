@@ -1,0 +1,1 @@
+import{l as i}from"./workbench-BJKylZQ5.js";import{M as t}from"./media-BENvAo6E.js";import"./workbench-dialog-Bar3MKVq.js";import"./index-BFGZs_NE.js";import"./events-CJJt-9dv.js";function s(o){return i.jsx(t,{...o,kind:"video"})}export{s as default};

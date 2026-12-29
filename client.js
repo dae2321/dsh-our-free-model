@@ -1099,6 +1099,16 @@ window.__ModuleLoader__.load({
         'chan.model.agentV3Env': '当前设置由环境变量 DSH_TRAE_AGENT_V3 控制。',
         'chan.model.agentV3ReadFailed': '无法读取任务通道设置。请重新打开模型设置后重试。',
         'chan.model.agentV3WriteFailed': '无法保存任务通道设置。请重试。',
+        'chan.model.agentV5': '原生 v5 通道（Agent v5）',
+        'chan.model.agentV5Hint': '实验性：开启后优先走官方 /api/agent/v5/generate 通道，支持工具发现与长上下文预算；依据 dsh-connect-trae PR #162 移植，目前仅通过单元测试、尚未充分实测，可能不稳定，建议先小范围测试。失败时回退 Agent v3（若开启）或旧通道。默认关闭。',
+        'chan.model.agentV5Env': '当前设置由环境变量 DSH_TRAE_AGENT_V5 控制。',
+        'chan.model.agentV5ReadFailed': '无法读取 v5 通道设置。请重新打开模型设置后重试。',
+        'chan.model.agentV5WriteFailed': '无法保存 v5 通道设置。请重试。',
+        'chan.model.agentIncremental': '增量发送（实验性）',
+        'chan.model.agentIncrementalHint': '开启后 Agent v3 只发送新增消息并携带历史 ID，可减少积分消耗、让回复更快，并避免同一会话全量重发触发的 4000105 报错；目前测试样本较小，无法安全续接时会自动换新会话全量重建，仍有不确定风险。默认关闭。',
+        'chan.model.agentIncrementalEnv': '当前设置由环境变量 DSH_TRAE_AGENT_INCREMENTAL 控制。',
+        'chan.model.agentIncrementalReadFailed': '无法读取增量发送设置。请重新打开模型设置后重试。',
+        'chan.model.agentIncrementalWriteFailed': '无法保存增量发送设置。请重试。',
         'chan.model.allScope': '仅操作当前渠道的全部模型',
         'chan.model.snapshot': '模型来源：静态目录快照（{date}）。模型、倍率及免费状态可能已过期，仅供参考，不代表当前价格或实际扣费。',
         'chan.model.refreshUnavailable': '远端目录刷新暂不可用。当前显示的是历史快照，请在 Qoder 官方客户端核对模型和价格。',
@@ -2765,6 +2775,16 @@ window.__ModuleLoader__.load({
         'chan.model.agentV3Env': 'The DSH_TRAE_AGENT_V3 environment variable controls this setting.',
         'chan.model.agentV3ReadFailed': 'Could not load the task transport setting. Reopen model settings to try again.',
         'chan.model.agentV3WriteFailed': 'Could not save the task transport setting. Try again.',
+        'chan.model.agentV5': 'Native v5 transport (Agent v5)',
+        'chan.model.agentV5Hint': 'Experimental: prefer the official /api/agent/v5/generate transport with tool discovery and long-context budgeting. Ported from dsh-connect-trae PR #162; only unit-tested so far and not fully battle-tested, so try it on a small scale first. Falls back to Agent v3 (if enabled) or the legacy transport on failure. Off by default.',
+        'chan.model.agentV5Env': 'The DSH_TRAE_AGENT_V5 environment variable controls this setting.',
+        'chan.model.agentV5ReadFailed': 'Could not load the v5 transport setting. Reopen model settings to try again.',
+        'chan.model.agentV5WriteFailed': 'Could not save the v5 transport setting. Try again.',
+        'chan.model.agentIncremental': 'Incremental sending (experimental)',
+        'chan.model.agentIncrementalHint': 'When on, Agent v3 sends only new messages with history IDs, saving credits, speeding up replies, and avoiding the full-resend 4000105 error on the same conversation. The test sample is small and falls back to a fresh conversation with a full resend when it cannot continue safely; risk remains. Off by default.',
+        'chan.model.agentIncrementalEnv': 'The DSH_TRAE_AGENT_INCREMENTAL environment variable controls this setting.',
+        'chan.model.agentIncrementalReadFailed': 'Could not load the incremental sending setting. Reopen model settings to try again.',
+        'chan.model.agentIncrementalWriteFailed': 'Could not save the incremental sending setting. Try again.',
         'chan.model.allScope': 'Apply to all models in this channel only',
         'chan.model.snapshot': 'Model source: static catalog snapshot ({date}). Models, multipliers and free status may be outdated; reference only, not current prices or actual charges.',
         'chan.model.refreshUnavailable': 'Remote catalog refresh is unavailable. Check current models and pricing in the official Qoder client.',
@@ -4432,6 +4452,16 @@ window.__ModuleLoader__.load({
         'chan.model.agentV3Env': 'Эта настройка управляется переменной среды DSH_TRAE_AGENT_V3.',
         'chan.model.agentV3ReadFailed': 'Не удалось загрузить настройку транспорта задач. Откройте настройки моделей заново.',
         'chan.model.agentV3WriteFailed': 'Не удалось сохранить настройку транспорта задач. Повторите попытку.',
+        'chan.model.agentV5': 'Нативный транспорт v5 (Agent v5)',
+        'chan.model.agentV5Hint': 'Экспериментально: включает приоритетное использование официального транспорта /api/agent/v5/generate с поиском инструментов и бюджетом длинного контекста. Портировано из dsh-connect-trae PR #162; проверено только модульными тестами и ещё не обкатано — сначала попробуйте в небольшом объёме. При ошибке переключается на Agent v3 (если включён) или старый транспорт. По умолчанию выключено.',
+        'chan.model.agentV5Env': 'Эта настройка управляется переменной среды DSH_TRAE_AGENT_V5.',
+        'chan.model.agentV5ReadFailed': 'Не удалось загрузить настройку транспорта v5. Откройте настройки моделей заново.',
+        'chan.model.agentV5WriteFailed': 'Не удалось сохранить настройку транспорта v5. Повторите попытку.',
+        'chan.model.agentIncremental': 'Инкрементальная отправка (экспериментально)',
+        'chan.model.agentIncrementalHint': 'При включении Agent v3 отправляет только новые сообщения с идентификаторами истории: экономит кредиты, ускоряет ответ и помогает избежать ошибки 4000105 при полной повторной отправке в том же диалоге. Выборка тестов небольшая; если безопасное продолжение невозможно, создаётся новый диалог с полной отправкой — риск остаётся. По умолчанию выключено.',
+        'chan.model.agentIncrementalEnv': 'Эта настройка управляется переменной среды DSH_TRAE_AGENT_INCREMENTAL.',
+        'chan.model.agentIncrementalReadFailed': 'Не удалось загрузить настройку инкрементальной отправки. Откройте настройки моделей заново.',
+        'chan.model.agentIncrementalWriteFailed': 'Не удалось сохранить настройку инкрементальной отправки. Повторите попытку.',
         'chan.model.allScope': 'Применить ко всем моделям этого канала',
         'chan.model.snapshot': 'Источник моделей: статический снимок каталога ({date}). Модели, множители и бесплатный статус могли устареть — это справка, а не текущие цены и не фактические списания.',
         'chan.model.refreshUnavailable': 'Обновление сейчас недоступно. Проверьте модели и цены в официальном клиенте Qoder.',
@@ -12988,7 +13018,7 @@ function createLeaderboardSession({
           failure === 'read' ? t('chan.model.maxContextReadFailed') : t('chan.model.maxContextWriteFailed')) : null)
     }
 
-    function TraeAgentV3Control({ rpc, t, disabled }) {
+    function useTraeAgentSwitch(rpc, disabled, suffix) {
       const [preference, setPreference] = useState(null)
       const [saving, setSaving] = useState(false)
       const [failure, setFailure] = useState('')
@@ -13003,14 +13033,14 @@ function createLeaderboardSession({
         current.current = owner
         setPreference(null); setSaving(false); setFailure('')
         if (rpc) {
-          void rpc('model.getAgentV3', { provider: 'trae' }).then(value => {
+          void rpc(`model.get${suffix}`, { provider: 'trae' }).then(value => {
             if (current.current === owner) accept(value)
           }).catch(() => {
             if (current.current === owner) setFailure('read')
           })
         }
         return () => { current.current = null }
-      }, [rpc])
+      }, [rpc, suffix])
 
       const unavailable = disabled || !rpc || current.current?.rpc !== rpc || !preference || preference.overriddenByEnv
       const toggle = async () => {
@@ -13020,7 +13050,7 @@ function createLeaderboardSession({
         owner.pending = true
         setPreference({ ...preference, on: next }); setSaving(true); setFailure('')
         try {
-          const value = await rpc('model.setAgentV3', { provider: 'trae', on: next })
+          const value = await rpc(`model.set${suffix}`, { provider: 'trae', on: next })
           if (current.current === owner) accept(value)
         } catch {
           if (current.current === owner) { setPreference(preference); setFailure('write') }
@@ -13029,13 +13059,41 @@ function createLeaderboardSession({
           if (current.current === owner) setSaving(false)
         }
       }
+      return { preference, saving, failure, unavailable, toggle }
+    }
 
+    function TraeAgentSwitchView({ state, label, hint, envText, readFailed, writeFailed }) {
+      const { preference, saving, failure, unavailable, toggle } = state
       return h('div', null,
-        h(Switch, { checked: preference?.on === true, disabled: unavailable || saving, label: t('chan.model.agentV3'), onChange: toggle }),
-        h('p', { className: 'ofm_note' }, t('chan.model.agentV3Hint')),
-        preference?.overriddenByEnv ? h('p', { className: 'ofm_note' }, t('chan.model.agentV3Env')) : null,
+        h(Switch, { checked: preference?.on === true, disabled: unavailable || saving, label, onChange: toggle }),
+        h('p', { className: 'ofm_note' }, hint),
+        preference?.overriddenByEnv ? h('p', { className: 'ofm_note' }, envText) : null,
         failure ? h('p', { className: 'ofm_note', role: 'alert' },
-          failure === 'read' ? t('chan.model.agentV3ReadFailed') : t('chan.model.agentV3WriteFailed')) : null)
+          failure === 'read' ? readFailed : writeFailed) : null)
+    }
+
+    function TraeAgentV3Control({ rpc, t, disabled }) {
+      return TraeAgentSwitchView({
+        state: useTraeAgentSwitch(rpc, disabled, 'AgentV3'),
+        label: t('chan.model.agentV3'), hint: t('chan.model.agentV3Hint'), envText: t('chan.model.agentV3Env'),
+        readFailed: t('chan.model.agentV3ReadFailed'), writeFailed: t('chan.model.agentV3WriteFailed'),
+      })
+    }
+
+    function TraeAgentV5Control({ rpc, t, disabled }) {
+      return TraeAgentSwitchView({
+        state: useTraeAgentSwitch(rpc, disabled, 'AgentV5'),
+        label: t('chan.model.agentV5'), hint: t('chan.model.agentV5Hint'), envText: t('chan.model.agentV5Env'),
+        readFailed: t('chan.model.agentV5ReadFailed'), writeFailed: t('chan.model.agentV5WriteFailed'),
+      })
+    }
+
+    function TraeAgentIncrementalControl({ rpc, t, disabled }) {
+      return TraeAgentSwitchView({
+        state: useTraeAgentSwitch(rpc, disabled, 'AgentIncremental'),
+        label: t('chan.model.agentIncremental'), hint: t('chan.model.agentIncrementalHint'), envText: t('chan.model.agentIncrementalEnv'),
+        readFailed: t('chan.model.agentIncrementalReadFailed'), writeFailed: t('chan.model.agentIncrementalWriteFailed'),
+      })
     }
 
     function ChannelCard(props) {
@@ -13808,6 +13866,8 @@ function createLeaderboardSession({
         open === 'models' ? h('div', { className: 'ofm_chanfold' },
           channel.id === 'trae' ? h(TraeMaxContextControl, { rpc, t, disabled: busy !== '' }) : null,
           channel.id === 'trae' ? h(TraeAgentV3Control, { rpc, t, disabled: busy !== '' }) : null,
+          channel.id === 'trae' ? h(TraeAgentV5Control, { rpc, t, disabled: busy !== '' }) : null,
+          channel.id === 'trae' ? h(TraeAgentIncrementalControl, { rpc, t, disabled: busy !== '' }) : null,
           snapshotDate && !canRefresh ? h('p', { className: 'ofm_note', role: 'status' }, t('chan.model.refreshUnavailable'))
             : liveCatalog ? h('p', { className: 'ofm_note', role: 'status', 'data-model-catalog': cachedCatalog ? 'cached' : 'live' },
               cachedCatalog ? t('chan.model.cachedNote') : t('chan.model.liveNote'))

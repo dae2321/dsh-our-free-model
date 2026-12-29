@@ -82,6 +82,15 @@ import {
   uploadAgentV3Image,
   type AgentV3Identity,
 } from './trae-agent-v3.js'
+import { runAgentV5 } from './trae-agent-v5.js'
+import {
+  forgetAgentV3History,
+  hasAgentV3History,
+  planAgentV3History,
+  rememberAgentV3History,
+  resolveAgentV3ConversationId,
+  rotateAgentV3ConversationId,
+} from './trae-agent-v3-history.js'
 
 /** 本适配器注册的 provider 路由名。 */
 export const PROVIDER = 'trae'
@@ -1094,6 +1103,18 @@ export class TraeAdapter extends LlmAdapter {
     return this.product.agentV3 === true
   }
 
+  /**
+   * 原生 agent-v5 通道开关。每次发送时读取产品配置，界面开关保存后立即生效。
+   */
+  private get agentV5Enabled(): boolean {
+    return this.product.agentV5 === true
+  }
+
+  /** agent-v3 历史快照增量续接开关（实验性，默认关闭）。 */
+  private get agentIncrementalEnabled(): boolean {
+    return this.product.agentIncremental === true
+  }
+
   constructor(private readonly options: TraeAdapterOptions) {
     super()
     this.product = options.product ?? TRAE
@@ -1564,7 +1585,7 @@ export class TraeAdapter extends LlmAdapter {
     // 传输格式（tool_calls / role:'tool' / 纯文本 content）。DSH 的
     // 原生 content 块（tool-call / tool-result / reasoning）不是 SOLO 认识的
     // 结构，原样下发会让模型看不到工具调用与工具结果（详见该函数注释）。
-    const currentResults: TraeToolResult[] | undefined = this.agentV3Enabled ? [] : undefined
+    const currentResults: TraeToolResult[] | undefined = (this.agentV3Enabled || this.agentV5Enabled) ? [] : undefined
     const wireMessages = serializeTraeMessages(options.messages, imageUrls, currentResults)
 
     // 沿用原有的重试条件。换号后重建该账号的请求体和通道头，附件只读一次。
@@ -1881,8 +1902,14 @@ export class TraeAdapter extends LlmAdapter {
       ? Math.min(options.maxTokens, modelMaxTokens) : modelMaxTokens
     const selectedChannel = route.meta?.function || legacyChannel
     if (currentResults && (!selectedChannel || selectedChannel === 'solo_agent')) {
-      const response = await this.sendAgentV3(credential, options, wireMessages, accountId, sessionId, currentResults)
-      if (response !== undefined) return { response, maxTokens: 0 }
+      if (this.agentV5Enabled) {
+        const response = await this.sendAgentV5(credential, options, wireMessages, accountId)
+        if (response !== undefined) return { response, maxTokens: 0 }
+      }
+      if (this.agentV3Enabled) {
+        const response = await this.sendAgentV3(credential, options, wireMessages, accountId, sessionId, currentResults)
+        if (response !== undefined) return { response, maxTokens: 0 }
+      }
     }
     openaiBody.max_tokens = maxTokens
     openaiBody.context_window_size = contextWindow
@@ -1962,6 +1989,75 @@ export class TraeAdapter extends LlmAdapter {
   }
 
   /**
+   * 原生 agent-v5 通道：把完整对话（含工具结果）扁平化后发给
+   * `/api/agent/v5/generate`，返回已翻译为 SOLO SSE 的 Response；
+   * 返回 undefined 表示应回退 agent-v3 或旧通道。
+   */
+  private async sendAgentV5(
+    credential: TraeCredential,
+    options: GenerateOptions,
+    wireMessages: ReturnType<typeof serializeTraeMessages>,
+    accountId: string,
+  ): Promise<Response | undefined> {
+    const uid = typeof credential.uid === 'string' ? credential.uid.trim() : ''
+    if (uid === '' || credential.access_token.length === 0) return undefined
+
+    const identity: AgentV3Identity = {
+      userId: uid,
+      deviceId: traeChatDeviceId(credential),
+      machineId: traeChatMachineId(credential),
+      accessToken: credential.access_token,
+    }
+    const hints = {
+      deviceCpu: this.product.deviceCpu,
+      deviceBrand: this.product.deviceBrand,
+      deviceType: this.product.deviceType,
+      osVersion: this.product.osVersion,
+    }
+    const trackedFetch: typeof fetch = (input, init) => dispatchAttempt(() => {
+      options.signal?.throwIfAborted()
+      const dispatched = (options as GenerateOptions & { [TRAE_DISPATCH_ACCOUNT]?: { id: string } })[TRAE_DISPATCH_ACCOUNT]
+      if (dispatched) dispatched.id = accountId
+      if (accountId) reportLedgerAccount(this.product.id, accountId)
+      return this.fetchImpl(input, { ...init, signal: options.signal })
+    }, accountId)
+
+    try {
+      const imageIds: string[] = []
+      try {
+        const lastMessage = wireMessages.at(-1)
+        for (const image of collectAgentV3Images(lastMessage?.role === 'user' ? lastMessage.content : undefined)) {
+          imageIds.push(await uploadAgentV3Image(trackedFetch, this.product.agentHost, identity, hints, image.data, image.mime))
+        }
+      } catch (error) {
+        options.signal?.throwIfAborted()
+        this.options.logger?.warn?.(`trae: agent-v5 image upload failed (${error instanceof Error ? error.message : String(error)}); falling back to agent-v3/SOLO`)
+        return undefined
+      }
+      return await runAgentV5({
+        origin: this.product.agentHost,
+        identity,
+        hints,
+        fetchImpl: trackedFetch,
+        model: options.model,
+        messages: wireMessages,
+        ...(options.system === undefined ? {} : { system: options.system }),
+        ...(options.tools === undefined ? {} : { tools: options.tools }),
+        ...(options.reasoningEffort === undefined ? {} : { reasoningEffort: options.reasoningEffort }),
+        imageIds,
+        ...(options.signal === undefined ? {} : { signal: options.signal }),
+        ...(this.options.logger === undefined ? {} : { logger: this.options.logger }),
+      })
+    } catch (error) {
+      if (options.signal?.aborted) throw error
+      if (isTransportError(error)) {
+        throw new LlmError(`trae: transport error: ${errorMessage(error)}`, 'TRANSPORT', { cause: error as Error })
+      }
+      throw error
+    }
+  }
+
+  /**
    * agent-v3 task transport (default; `DSH_TRAE_AGENT_V3=0` disables it).
    *
    * Returns `undefined` when the path does not apply (switch off, a model
@@ -1992,9 +2088,13 @@ export class TraeAdapter extends LlmAdapter {
       osVersion: this.product.osVersion,
     }
     const upstreamSessionId = traeConversationId(credential, sessionId)
-    const conversationId = agentV3ConversationId(upstreamSessionId)
+    const baseConversationId = agentV3ConversationId(upstreamSessionId)
+    const incrementalEnabled = this.agentIncrementalEnabled
+    let conversationId = incrementalEnabled
+      ? resolveAgentV3ConversationId(uid, baseConversationId)
+      : baseConversationId
     const toolSpecs = buildAgentV3ToolSpecs(options.tools)
-    const knownTools = new Set(toolSpecs.names.client)
+    const knownTools = new Set(toolSpecs.known)
     const trackedFetch: typeof fetch = (input, init) => dispatchAttempt(() => {
       options.signal?.throwIfAborted()
       const dispatched = (options as GenerateOptions & { [TRAE_DISPATCH_ACCOUNT]?: { id: string } })[TRAE_DISPATCH_ACCOUNT]
@@ -2059,12 +2159,22 @@ export class TraeAdapter extends LlmAdapter {
         this.options.logger?.warn?.(`trae: agent-v3 image upload failed (${error instanceof Error ? error.message : String(error)}); falling back to the SOLO route`)
         return undefined
       }
-      const wireSessionId = upstreamSessionId === undefined
+      let historyPlan: ReturnType<typeof planAgentV3History>
+      if (incrementalEnabled) {
+        historyPlan = planAgentV3History(uid, conversationId, wireMessages)
+        if (historyPlan === undefined && hasAgentV3History(uid, conversationId)) {
+          // 有旧快照但本轮无法安全续接（前缀变化/工具轮等）：换新会话全量重建，
+          // 避免同会话清空 history_id_list 触发 4000105。
+          conversationId = rotateAgentV3ConversationId(uid, baseConversationId)
+        }
+      }
+      const wireSessionId = historyPlan !== undefined || upstreamSessionId === undefined
         ? undefined : allocateAgentV3SessionId(upstreamSessionId)
       const body = buildAgentV3Body(wireMessages, options.model, {
         identity,
         conversationId,
         ...(wireSessionId === undefined ? {} : { sessionId: wireSessionId }),
+        ...(historyPlan === undefined ? {} : { historyIds: historyPlan.historyIds, transcriptMessages: historyPlan.messages }),
         imageIds,
         toolSpecs,
         ...(options.system === undefined ? {} : { system: options.system }),
@@ -2075,7 +2185,37 @@ export class TraeAdapter extends LlmAdapter {
         headers: buildAgentV3Headers(identity, hints),
         body: JSON.stringify(body),
       })
-      return response.ok ? translateAgentV3Response(response, { conversationId, knownTools }) : response
+      if (!response.ok) {
+        if (incrementalEnabled && historyPlan !== undefined) {
+          forgetAgentV3History(uid, conversationId)
+          rotateAgentV3ConversationId(uid, baseConversationId)
+        }
+        return response
+      }
+      if (!incrementalEnabled) return translateAgentV3Response(response, { conversationId, knownTools })
+      const historyIds: string[] = []
+      return translateAgentV3Response(response, {
+        conversationId,
+        knownTools,
+        historyIds,
+        onComplete: ({ hasCalls }) => {
+          if (hasCalls) {
+            // 工具轮结束不续接文本快照；保留快照让下一轮 create 走轮换全量重建，
+            // 同时不影响本会话尚未提交的 tool commit 上下文。
+            return
+          }
+          if (historyIds.length === 0) {
+            forgetAgentV3History(uid, conversationId)
+            if (historyPlan !== undefined) rotateAgentV3ConversationId(uid, baseConversationId)
+            return
+          }
+          rememberAgentV3History(uid, conversationId, wireMessages, historyIds, historyPlan !== undefined)
+        },
+        onError: () => {
+          forgetAgentV3History(uid, conversationId)
+          if (historyPlan !== undefined) rotateAgentV3ConversationId(uid, baseConversationId)
+        },
+      })
     } catch (error) {
       if (options.signal?.aborted) throw error
       if (isTransportError(error)) {

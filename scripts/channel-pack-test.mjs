@@ -15,7 +15,7 @@ import { verifyChannelCreditsRpc } from './channel-credits-rpc-test.mjs'
 import { verifyChannelImagePricing } from './channel-image-pricing-test.mjs'
 import { verifyMinimaxFailover } from './minimax-failover-test.mjs'
 import { verifyTraeMaxContextRpc } from './trae-max-context-rpc-test.mjs'
-import { verifyTraeAgentV3Rpc } from './trae-agent-v3-rpc-test.mjs'
+import { verifyTraeAgentIncrementalRpc, verifyTraeAgentV3Rpc, verifyTraeAgentV5Rpc } from './trae-agent-v3-rpc-test.mjs'
 import { verifyTraeAccountRateLimits, verifyTraeRateLimitCooldowns } from './trae-rate-limit-test.mjs'
 import { verifyTraeBillingAdapter } from './trae-billing-adapter-test.mjs'
 import { verifyRaccoonRestriction } from './raccoon-restriction-test.mjs'
@@ -654,6 +654,8 @@ try {
   await verifyTraeAccountRateLimits({ ctx, adapter: adapters.get('trae'), creds, outletState })
   await verifyTraeMaxContextRpc({ ctx, call, scratch, adapters })
   await verifyTraeAgentV3Rpc({ call, scratch, adapters })
+  await verifyTraeAgentV5Rpc({ call, scratch, adapters })
+  await verifyTraeAgentIncrementalRpc({ call, scratch, adapters })
   await verifyChannelCreditsRpc({ ctx, call, creds, adapters, outletState })
   await verifyMinimaxFailover({ ctx, adapters, creds })
   console.log('ok  实际渠道 RPC：七渠道仅账号池凭据即可查余额，ZCode 账号池回退及缺凭据反馈')

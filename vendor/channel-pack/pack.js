@@ -39530,7 +39530,7 @@ function registerQoderLlm(ctx, options) {
 }
 
 // vendor/channel-pack/src/trae-adapter.ts
-import { createHash as createHash7, randomUUID as randomUUID5 } from "node:crypto";
+import { createHash as createHash8, randomUUID as randomUUID5 } from "node:crypto";
 import { LlmAdapter as LlmAdapter3, LlmError as LlmError9, ReasoningEffortId as ReasoningEffortId3 } from "@deepseek-ai/dsh-llm";
 import { ToolCallId as ToolCallId3 } from "@deepseek-ai/dsh-llm";
 
@@ -39747,6 +39747,12 @@ function isTruthyFlag(raw) {
 function isTraeAgentV3Enabled() {
   return isTruthyFlag(process.env.DSH_TRAE_AGENT_V3);
 }
+function isTraeAgentV5Enabled() {
+  return isTruthyFlag(process.env.DSH_TRAE_AGENT_V5);
+}
+function isTraeAgentIncrementalEnabled() {
+  return isTruthyFlag(process.env.DSH_TRAE_AGENT_INCREMENTAL);
+}
 function resolveMaxModeModels(raw) {
   if (raw === void 0) return void 0;
   const parsed = raw.split(",").map((item) => item.trim()).filter((item) => item.length > 0);
@@ -39811,6 +39817,12 @@ var TRAE = {
   },
   get agentV3() {
     return isTraeAgentV3Enabled();
+  },
+  get agentV5() {
+    return isTraeAgentV5Enabled();
+  },
+  get agentIncremental() {
+    return isTraeAgentIncrementalEnabled();
   },
   maxModeModels: resolveMaxModeModels(process.env.DSH_TRAE_MAX_MODELS),
   hideInternalModels: isTruthyFlag(process.env.DSH_TRAE_HIDE_INTERNAL),
@@ -41709,46 +41721,49 @@ function buildAgentV3Headers(identity, hints = {}, accept = "text/event-stream")
     "X-Uid": identity.userId
   };
 }
-function padAgentV3AvailableTools(available2) {
-  const padded = [...available2];
-  if (padded.length >= TRAE_AGENT_V3_MIN_AVAILABLE_TOOLS) return padded;
-  const names = new Set(padded);
-  for (let slot2 = 0; padded.length < TRAE_AGENT_V3_MIN_AVAILABLE_TOOLS; slot2 += 1) {
-    const placeholder = `__trae_client_tool_slot_${slot2}`;
-    if (names.has(placeholder)) continue;
-    names.add(placeholder);
-    padded.push(placeholder);
-  }
-  return padded;
-}
 function buildAgentV3ToolSpecs(tools) {
   const specs = [];
   const names = [];
+  const known = [];
   const seen = /* @__PURE__ */ new Set();
-  if (!Array.isArray(tools)) return { servers: [], names: {}, available: [] };
-  for (const rawTool of tools) {
-    const tool = rawTool !== null && typeof rawTool === "object" ? rawTool : void 0;
-    if (tool === void 0) continue;
-    const fn = tool.function !== null && typeof tool.function === "object" ? tool.function : tool;
-    const name2 = typeof fn.name === "string" ? fn.name.trim() : "";
-    if (name2 === "" || seen.has(name2)) continue;
-    const description = typeof fn.description === "string" ? fn.description : "";
-    let schema = JSON.stringify({ type: "object", properties: {} });
-    const rawParameters = fn.parameters;
-    if (typeof rawParameters === "string") {
-      try {
-        JSON.parse(rawParameters);
-        schema = rawParameters;
-      } catch {
+  if (Array.isArray(tools)) {
+    for (const rawTool of tools) {
+      const tool = rawTool !== null && typeof rawTool === "object" ? rawTool : void 0;
+      if (tool === void 0) continue;
+      const fn = tool.function !== null && typeof tool.function === "object" ? tool.function : tool;
+      const name2 = typeof fn.name === "string" ? fn.name.trim() : "";
+      if (name2 === "" || seen.has(name2)) continue;
+      const description = typeof fn.description === "string" ? fn.description : "";
+      let schema = JSON.stringify({ type: "object", properties: {} });
+      const rawParameters = fn.parameters;
+      if (typeof rawParameters === "string") {
+        try {
+          JSON.parse(rawParameters);
+          schema = rawParameters;
+        } catch {
+        }
+      } else if (rawParameters !== null && typeof rawParameters === "object" && !Array.isArray(rawParameters)) {
+        schema = JSON.stringify(rawParameters);
       }
-    } else if (rawParameters !== null && typeof rawParameters === "object" && !Array.isArray(rawParameters)) {
-      schema = JSON.stringify(rawParameters);
+      specs.push({ name: name2, label: name2, full_label: `client_${name2}`, description, input_schema: schema });
+      names.push(name2);
+      known.push(name2);
+      seen.add(name2);
     }
-    specs.push({ name: name2, label: name2, full_label: `client_${name2}`, description, input_schema: schema });
-    names.push(name2);
-    seen.add(name2);
   }
-  if (specs.length === 0) return { servers: [], names: {}, available: [] };
+  for (let slot2 = 0; names.length < TRAE_AGENT_V3_MIN_AVAILABLE_TOOLS; slot2 += 1) {
+    const placeholder = `__trae_client_tool_slot_${slot2}`;
+    if (seen.has(placeholder)) continue;
+    specs.push({
+      name: placeholder,
+      label: placeholder,
+      full_label: `client_${placeholder}`,
+      description: "\u9884\u7559\u69FD\u4F4D\uFF0C\u4EC5\u4F9B\u534F\u8BAE\u5BF9\u9F50\uFF0C\u4E0D\u63D0\u4F9B\u4EFB\u4F55\u529F\u80FD\uFF0C\u7981\u6B62\u8C03\u7528\u3002",
+      input_schema: '{"type":"object","properties":{}}'
+    });
+    names.push(placeholder);
+    seen.add(placeholder);
+  }
   return {
     servers: [{
       server_name: "client",
@@ -41758,7 +41773,8 @@ function buildAgentV3ToolSpecs(tools) {
       tools: specs
     }],
     names: { client: names },
-    available: names.map((name2) => `client_${name2}`)
+    available: names.map((name2) => `client_${name2}`),
+    known
   };
 }
 function mergeAgentV3ToolArguments(fragments) {
@@ -42046,8 +42062,9 @@ function buildAgentV3Body(messages, model, options) {
     }
   }
   const systemPrompt = systemParts.join("\n\n");
+  const transcriptList = Array.isArray(options.transcriptMessages) ? options.transcriptMessages : list;
   const transcript = fitAgentV3Transcript(
-    formatTranscript(list),
+    formatTranscript(transcriptList),
     Math.max(0, TRAE_AGENT_V3_PROMPT_MAX_BYTES - utf8Bytes(AGENT_V3_TRANSCRIPT_HEADER))
   );
   const prompt = `${AGENT_V3_TRANSCRIPT_HEADER}${transcript}`;
@@ -42090,7 +42107,7 @@ function buildAgentV3Body(messages, model, options) {
     doc_type: "",
     sandbox_mode_enabled: "true"
   };
-  const specs = options.toolSpecs ?? { servers: [], names: {}, available: [] };
+  const specs = options.toolSpecs ?? { servers: [], names: {}, available: [], known: [] };
   const body = {
     agent_id: null,
     tunnel_id: null,
@@ -42119,11 +42136,11 @@ function buildAgentV3Body(messages, model, options) {
       messages: userMessages,
       query
     },
-    history_id_list: [],
+    history_id_list: Array.isArray(options.historyIds) ? [...options.historyIds] : [],
     missing_history: null,
-    // 真实工具保留在列表里；不足门槛时补占位槽。真实工具调用仍走
-    // mcp_tool_list / mcp_tool_name。
-    available_tool_list: padAgentV3AvailableTools(specs.available),
+    // 真实工具保留在列表里；不足门槛时补占位槽，并与 mcp_tool_list /
+    // mcp_tool_name 同步声明。
+    available_tool_list: specs.available,
     mcp_tool_list: specs.servers,
     mcp_tool_name: specs.names,
     render_context: {
@@ -42215,6 +42232,7 @@ data: ${JSON.stringify(data)}
         }
         send("done", { finish_reason: lengthLimit ? "length" : calls.length > 0 ? "tool_calls" : "stop" });
         closed = true;
+        options.onComplete?.({ hasCalls: calls.length > 0 });
         controller.close();
       };
       const settle2 = () => {
@@ -42226,6 +42244,7 @@ data: ${JSON.stringify(data)}
         closed = true;
         slots.clear();
         forgetAgentV3TaskContext(options.conversationId);
+        options.onError?.();
         if (terminal === "error") {
           controller.close();
           return;
@@ -42233,6 +42252,13 @@ data: ${JSON.stringify(data)}
         controller.error(new LlmError8("trae: agent-v3 stream ended before turn_completion", "STREAM_CUT"));
       };
       const dispatch = (event, raw) => {
+        if (event === "history") {
+          const hid = raw?.history_data?.history_id ?? raw?.history?.history_id;
+          if (typeof hid === "string" && hid !== "" && Array.isArray(options.historyIds) && !options.historyIds.includes(hid)) {
+            options.historyIds.push(hid);
+          }
+          return;
+        }
         if (event === "task_created") {
           if (typeof raw.task_id === "string") taskId = raw.task_id;
           if (typeof raw.agent_run_id === "string") agentRunId = raw.agent_run_id;
@@ -42376,6 +42402,973 @@ data: ${JSON.stringify(data)}
   headers.delete("content-length");
   headers.delete("content-encoding");
   return new Response(stream, { status: 200, headers });
+}
+
+// vendor/channel-pack/src/trae-agent-v5.ts
+import { randomBytes as randomBytes6 } from "node:crypto";
+
+// vendor/channel-pack/src/trae-agent-v5-template.ts
+var TRAE_AGENT_V5_TEMPLATE_JSON = String.raw`
+{
+  "run_context": {
+    "agent": {
+      "agent_type": "solo_agent",
+      "agent_id": "solo_agent",
+      "agent_name": "Agent",
+      "model_name": "PLACEHOLDER_MODEL",
+      "config_name": "PLACEHOLDER_MODEL",
+      "function": "solo_agent",
+      "is_custom_model": false,
+      "provider": "",
+      "mode_type": 0,
+      "config_source": 1,
+      "access_type": 0
+    },
+    "capabilities": {
+      "available_tool_list": [],
+      "mcp_tool_names": {},
+      "mcp_tools": [],
+      "sub_session_agent_groups": {},
+      "skills": [],
+      "available_plugins": [],
+      "connectors": [],
+      "authorization_service_mode": "connector",
+      "supports_server_skills": true,
+      "mcp_folder_base_path": ""
+    },
+    "base_render_context": {
+      "render_context": {
+        "variables": "{\"agent_type\":\"solo_agent\",\"approvals_reviewer\":\"user\",\"assistant_onboarding_first_user_input\":false,\"assistant_onboarding_messages\":\"\",\"available_terminals\":\"\",\"available_terminals_count\":5,\"badge_clickable\":true,\"blacklist_commands\":\"rm, unlink, shred, del, erase, rd, rmdir, ri, Remove-Item, /find\\\\s.*(-delete|(-exec|-execdir|-ok)\\\\s+(rm|rmdir|unlink|shred|del))\\\\b/i, /\\\\[System\\\\.IO\\\\.\\\\w+\\\\]::Delete\\\\(.*\\\\)/i, /git\\\\s.*(-f|--hard|--fd|--force|-D|-d|--delete)\\\\b/i, /git\\\\s.*(filter-branch|filter-repo|rebase|restore|checkout|clean|stash\\\\s+(drop|clear))\\\\b/i, /(mysql[_\\\\-A-Za-z0-9]*|mariadb[_\\\\-A-Za-z0-9]*|psql|pg_[_\\\\-A-Za-z0-9]*|sqlplus|sqlcmd|mssql-cli|mongo[_\\\\-A-Za-z0-9]*|redis-cli|hbase|cqlsh)\\\\s+.*(alter|delete|drop|truncate|remove|del|destroy|purge|clear|flush|unlink|flushdb|flushall|hdel|srem|zrem).*/i, dd, truncate, mv, copy, xcopy, cpi, copy-item, mi, move, move-item, Set-Content, Out-File, kill, chmod, /mkfs.\\\\w+\\\\b/, /curl\\\\s.*\\\\|\\\\s*(bash|sh|zsh)/i, /wget\\\\s.*\\\\|\\\\s*(bash|sh|zsh)/i, /sudo\\\\s+(rm|chmod|chown|mkfs|dd|shred)/i, killall, pkill, chown\",\"chat_memory_folder\":\"\",\"computer_use_exec_version\":1,\"conversation_name\":\"New chat\",\"current_time\":\"20261227 03:34:46, Sunday, UTC+0\",\"date\":\"2026-12-27\",\"disable_prompt_selected_code\":false,\"empty_todo_list\":true,\"enable_dynamic_ui\":true,\"enable_dynamic_ui_with_user_preference\":true,\"enable_todo_list\":true,\"environment_context\":\"\",\"external_memory_context\":\"{\\\"schemaVersion\\\": 1, \\\"requestId\\\": \\\"PLACEHOLDER_USER_MESSAGE_ID\\\", \\\"settingsRevision\\\": 0, \\\"enabled\\\": false, \\\"status\\\": \\\"disabled\\\", \\\"text\\\": \\\"\\\"}\",\"finish_tool_name\":\"finish\",\"global_rule\":\"\",\"has_terminal_info\":true,\"home_dir\":\"/root\",\"input\":\"PLACEHOLDER_PROMPT\",\"is_command\":false,\"is_git_sandbox\":false,\"is_inline_chat\":false,\"is_remote_req\":false,\"is_solo_mode\":true,\"is_use_npmmirror\":\"false\",\"is_workspace_folder_changed\":false,\"is_worktree\":false,\"language_settings\":\"zh-cn\",\"locale\":\"en\",\"max_terminals_count\":5,\"os_version\":\"Windows 11 Pro for Workstations\",\"project_assistant_onboarding_first_user_input\":false,\"project_chat_memory_folder\":\"\",\"project_id_for_chat_memory\":\"\",\"project_name\":\"\",\"raw_input\":\"PLACEHOLDER_PROMPT\",\"response_can_be_text\":false,\"runtime_environment_context\":\"\",\"sandbox_mode_enabled\":\"false\",\"system_type\":\"Windows\",\"terminal_shell_type\":\"powershell5\",\"text_to_image_url\":\"https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image\",\"unique_user_id\":\"PLACEHOLDER_UID\",\"upload_dir\":\"\",\"user_data_dir\":\"\",\"user_timezone\":\"Asia/Shanghai\",\"workspace_folder\":\"\",\"workspace_folders\":\"\",\"workspace_id\":\"\",\"workspace_path\":\"\",\"workspace_rule\":\"\"}"
+      },
+      "extra_config": {
+        "enable_todo_list": true,
+        "enable_core_memory": false,
+        "enable_ask_user_question_tool_user_config": true,
+        "enable_init_command_user_config": false,
+        "enable_chat_memory_user_config": true,
+        "hooks_configured": false,
+        "enable_cloud_memory_client_config": false
+      }
+    },
+    "observation": {
+      "session_type": "side_chat"
+    },
+    "history_message_limit": 1000
+  },
+  "history_id_list": [],
+  "input": {
+    "user_message": {
+      "messages": [
+        {
+          "type": "text",
+          "text_content": "PLACEHOLDER_PROMPT"
+        }
+      ],
+      "materials": {
+        "references": {
+          "current_file": null,
+          "hash_files": null,
+          "hash_codes": null,
+          "hash_folder_paths": null,
+          "hash_code_browser_selections": null,
+          "hash_log_messages": null,
+          "workspace_contexts": null,
+          "selected_code_snippets": null,
+          "terminal_selections": null,
+          "unit_test_target": null,
+          "user_interaction_contexts": null,
+          "document_contexts": null,
+          "search_reference_data": null,
+          "code_language_environment": null,
+          "file_changes_summary": null,
+          "hash_folder_ls_paths": null,
+          "lint_errors": null,
+          "hash_rules": null,
+          "file_changes_context": null,
+          "resolved_slash_commands": null,
+          "chat_memory_context": null,
+          "user_uploaded_files": null,
+          "user_comment_text_data": null,
+          "user_comment_sheet_data": null,
+          "hooks": null,
+          "scheduled_task_context": null,
+          "artifact_refs": null,
+          "lark_doc_refs": null,
+          "lark_contact_refs": null,
+          "conversation_selections": null,
+          "message_references": null
+        },
+        "chat_memory_context": {
+          "user_profile": null,
+          "project_memory": null,
+          "recent_topics": []
+        },
+        "goal": {
+          "reason": 4
+        },
+        "session_initial_items": null
+      },
+      "skill_list_changed": false
+    }
+  },
+  "turn_context": {
+    "todo_list": [],
+    "explicit_skill_names": [],
+    "is_user_retry": false,
+    "todo_list_source": "todo"
+  },
+  "options": {
+    "reasoning_effort_level": "high"
+  },
+  "render_state": {
+    "current_mode": "",
+    "plan_mode_activated": false,
+    "notify_user_status": ""
+  },
+  "turn": {
+    "user_message_id": "PLACEHOLDER_USER_MESSAGE_ID",
+    "conversation_id": "PLACEHOLDER_CONVERSATION_ID",
+    "agent_run_id": "arun_PLACEHOLDER_AGENT_RUN_ID"
+  },
+  "biz_context": {
+    "repo_urls": null,
+    "window_type": "Agent"
+  },
+  "compaction_capabilities": {
+    "recovery": true,
+    "precompute": true,
+    "finish_idle_precompute": true,
+    "sync_wait_async": true
+  },
+  "output_length_recovery_supported": true,
+  "trustlayer_context": {}
+}
+`;
+
+// vendor/channel-pack/src/trae-agent-v5.ts
+var TRAE_AGENT_V5_PATH = "/api/agent/v5/generate";
+var TRAE_AGENT_V5_DEFAULT_MODEL = "deepseek-v4.1-flash";
+var TRAE_AGENT_V5_INPUT_TOKEN_BUDGET = 18e4;
+var TRAE_AGENT_V5_MIN_BUDGET = 4e3;
+var TRAE_AGENT_V5_MAX_DISCOVERY_ROUNDS = 10;
+var TRAE_AGENT_V5_STALL_MS = 12e4;
+var TOOL_DISCOVERY = /* @__PURE__ */ new Set(["ToolSearch", "DeferExecuteTool"]);
+var V5_BRIDGE_NOTE = `
+
+[System note: This is a flattened transcript of an ongoing IDE session. Continue from the last message. If you need a tool, call ToolSearch first, then call DeferExecuteTool with {"toolName":"<name>","params":{...}}; never call tools such as bash/read/write directly by name. Do not reply with a generic request for a task; continue the user's work.]`;
+var V5_MODEL_ALIAS = {
+  Doubao_1_6: "Doubao-Seed-Code",
+  "doubao-for-auto": "Doubao-Seed-Code"
+};
+function asRecord3(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? value : void 0;
+}
+function declaredAgentV5Tools(tools) {
+  const out = /* @__PURE__ */ new Map();
+  if (!Array.isArray(tools)) return out;
+  for (const raw of tools) {
+    const record = asRecord3(raw);
+    if (record === void 0) continue;
+    const fn = asRecord3(record["function"]) ?? record;
+    const name2 = String(fn["name"] ?? "").trim();
+    if (name2 === "" || out.has(name2)) continue;
+    const params = fn["parameters"];
+    out.set(name2, {
+      name: name2,
+      description: String(fn["description"] ?? ""),
+      parameters: typeof params === "string" ? params : JSON.stringify(params ?? { type: "object", properties: {} })
+    });
+  }
+  return out;
+}
+var normName = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+function resolveDeclared(tools, raw, loose = false) {
+  const key = raw.trim();
+  if (key === "") return void 0;
+  const hit = tools.get(key) ?? [...tools.values()].find((t) => t.name.toLowerCase() === key.toLowerCase());
+  if (hit !== void 0) return hit;
+  if (loose) {
+    const n = normName(key);
+    if (n.length >= 2) {
+      const near = [...tools.values()].filter((t) => {
+        const xn = normName(t.name);
+        return xn.includes(n) || n.includes(xn);
+      });
+      if (near.length === 1) return near[0];
+    }
+  }
+  return void 0;
+}
+function textOfContent2(content) {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return content === void 0 || content === null ? "" : String(content);
+  const parts = [];
+  for (const item of content) {
+    if (typeof item === "string") parts.push(item);
+    else {
+      const rec = asRecord3(item);
+      if (rec === void 0) continue;
+      const t = String(rec["type"] ?? "");
+      if (t === "text" || t === "input_text" || t === "output_text" || rec["text"] !== void 0) {
+        const value = String(rec["text"] ?? rec["text_content"] ?? "");
+        if (value !== "") parts.push(value);
+      } else if (rec["image_url"] !== void 0 || t === "image" || t === "image_url") {
+        parts.push("[\u56FE\u7247]");
+      }
+    }
+  }
+  return parts.join("\n");
+}
+function charCost(code) {
+  return code >= 11904 && code <= 40959 || code >= 63744 && code <= 64255 || code >= 65072 && code <= 65103 || code >= 65280 && code <= 65519 ? 0.6 : 0.2;
+}
+function estimateAgentV5Tokens(text) {
+  let n = 0;
+  for (let i = 0; i < text.length; i += 1) n += charCost(text.charCodeAt(i));
+  return Math.ceil(n);
+}
+function tailWithinBudget(text, budget) {
+  let at = text.length;
+  for (let left = budget; at > 0; at -= 1) {
+    left -= charCost(text.charCodeAt(at - 1));
+    if (left < 0) break;
+  }
+  const c = text.charCodeAt(at);
+  return text.slice(c >= 56320 && c <= 57343 ? at + 1 : at);
+}
+function flattenAgentV5Messages(messages) {
+  const system = [];
+  const blocks = [];
+  const toolNames = /* @__PURE__ */ new Map();
+  for (const raw of messages) {
+    const m = asRecord3(raw);
+    if (m === void 0) continue;
+    for (const call of Array.isArray(m["tool_calls"]) ? m["tool_calls"] : []) {
+      const c = asRecord3(call);
+      const fn = asRecord3(c?.["function"]);
+      if (c?.["id"] && fn?.["name"]) toolNames.set(String(c["id"]), String(fn["name"]));
+    }
+  }
+  for (const raw of messages) {
+    const m = asRecord3(raw);
+    if (m === void 0) continue;
+    const role = String(m["role"] ?? "user").toLowerCase();
+    const text = textOfContent2(m["content"]);
+    if (role === "system" || role === "developer") {
+      if (text.trim() !== "") system.push(text.trim());
+      continue;
+    }
+    if (role === "user") {
+      blocks.push("User: " + text);
+    } else if (role === "assistant") {
+      let line2 = text.trim() === "" ? "Assistant:" : "Assistant: " + text;
+      for (const rawCall of Array.isArray(m["tool_calls"]) ? m["tool_calls"] : []) {
+        const c = asRecord3(rawCall);
+        const fn = asRecord3(c?.["function"]) ?? c ?? {};
+        const name2 = String(fn["name"] ?? "").trim();
+        const rawArgs = fn["arguments"];
+        const args = typeof rawArgs === "string" ? rawArgs : JSON.stringify(rawArgs ?? {});
+        line2 += `
+[Assistant called tool ${name2} (call_id=${String(c?.["id"] ?? "")}) with arguments: ${args}]`;
+      }
+      blocks.push(line2);
+    } else if (role === "tool" || role === "function") {
+      const id = String(m["tool_call_id"] ?? m["call_id"] ?? "");
+      const name2 = String(m["name"] ?? toolNames.get(id) ?? "");
+      blocks.push(`Tool result (call_id=${id}${name2 !== "" ? ", name=" + name2 : ""}):
+` + text);
+    } else {
+      blocks.push(`${role}: ${text}`);
+    }
+  }
+  const prompt = blocks.join("\n\n");
+  return system.length > 0 ? `${system.join("\n\n")}
+
+${prompt}` : prompt;
+}
+function fitAgentV5Prompt(messages, prompt, budget) {
+  if (estimateAgentV5Tokens(prompt) <= budget || messages.length <= 1) {
+    return estimateAgentV5Tokens(prompt) <= budget ? prompt : tailWithinBudget(prompt, budget);
+  }
+  const sys = [];
+  const rest = [];
+  for (const m of messages) {
+    const role = String(asRecord3(m)?.["role"] ?? "user").toLowerCase();
+    if (role === "system" || role === "developer") sys.push(m);
+    else rest.push(m);
+  }
+  const cost = (m) => estimateAgentV5Tokens(flattenAgentV5Messages([m])) + 10;
+  const costs = rest.map(cost);
+  let left = budget - sys.reduce((n, m) => n + cost(m), 0) - 10;
+  let keepFirst = rest.length > 1 && costs[0] <= left / 4;
+  if (keepFirst) left -= costs[0];
+  let from = rest.length;
+  while (from > (keepFirst ? 1 : 0) && costs[from - 1] <= left) left -= costs[--from];
+  if (rest.length > 0 && from === rest.length) from -= 1;
+  const assemble = () => flattenAgentV5Messages([
+    ...sys,
+    ...from > (keepFirst ? 1 : 0) ? [{ role: "system", content: "[Earlier messages were omitted.]" }] : [],
+    ...keepFirst ? [rest[0]] : [],
+    ...rest.slice(from)
+  ]);
+  let out = assemble();
+  for (let over; (over = estimateAgentV5Tokens(out) - budget) > 0 && (keepFirst || from < rest.length - 1); out = assemble()) {
+    if (from === rest.length - 1) keepFirst = false;
+    while (over > 0 && from < rest.length - 1) over -= costs[from++];
+  }
+  if (estimateAgentV5Tokens(out) <= budget) return out;
+  const sysText = flattenAgentV5Messages(sys);
+  const sysTokens = estimateAgentV5Tokens(sysText);
+  if (sysText !== "" && sysTokens <= budget / 2) {
+    return `${sysText}
+
+${tailWithinBudget(out, budget - sysTokens - 20)}`;
+  }
+  return tailWithinBudget(out, budget);
+}
+function effortLevel(effort) {
+  switch (String(effort ?? "").toLowerCase()) {
+    case "max":
+    case "xhigh":
+    case "extra_high":
+      return "extra_high";
+    case "low":
+    case "light":
+    case "minimal":
+      return "light";
+    default:
+      return "high";
+  }
+}
+function normalizeV5Model(model) {
+  const raw = model.trim().replace(/^trae-cn\//i, "");
+  const cfg = V5_MODEL_ALIAS[raw] ?? raw;
+  return cfg === "" ? TRAE_AGENT_V5_DEFAULT_MODEL : cfg;
+}
+function beijingClock(now = /* @__PURE__ */ new Date()) {
+  const date = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).format(now);
+  const weekday = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Shanghai", weekday: "long" }).format(now);
+  const time = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Shanghai",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false
+  }).format(now);
+  return { date, stamp: `${date} ${time}, ${weekday}, UTC+8` };
+}
+function buildAgentV5Body(options, tools, scale = 1) {
+  const system = typeof options.system === "string" ? options.system.trim() : "";
+  const rawMessages = system === "" ? options.messages : [{ role: "system", content: system }, ...options.messages];
+  let toolChars = 0;
+  for (const fn of tools.values()) toolChars += fn.name.length + fn.description.length + fn.parameters.length;
+  let budget = TRAE_AGENT_V5_INPUT_TOKEN_BUDGET - Math.ceil(toolChars * 0.35) - 200;
+  if (scale !== 1) budget = Math.round(Math.max(budget, TRAE_AGENT_V5_MIN_BUDGET) * scale);
+  budget = Math.max(budget, TRAE_AGENT_V5_MIN_BUDGET);
+  const noteTokens = estimateAgentV5Tokens(V5_BRIDGE_NOTE);
+  const fitBudget = budget > noteTokens + 1e3 ? budget - noteTokens : budget;
+  const prompt = fitAgentV5Prompt(rawMessages, flattenAgentV5Messages(rawMessages), fitBudget) + V5_BRIDGE_NOTE;
+  const t = JSON.parse(TRAE_AGENT_V5_TEMPLATE_JSON);
+  const umid = randomBytes6(12).toString("hex");
+  t["turn"] = {
+    user_message_id: umid,
+    conversation_id: randomBytes6(32).toString("hex"),
+    agent_run_id: `arun_${randomBytes6(10).toString("hex")}`
+  };
+  const agent = t["run_context"]["agent"];
+  const model = normalizeV5Model(options.model);
+  agent["model_name"] = model;
+  agent["config_name"] = model;
+  t["options"]["reasoning_effort_level"] = effortLevel(options.reasoningEffort);
+  const um = t["input"]["user_message"];
+  um["messages"] = [
+    { type: "text", text_content: prompt },
+    ...(options.imageIds ?? []).map((image_id) => ({ type: "image", image_id }))
+  ];
+  t["history_id_list"] = [];
+  const rc = t["run_context"]["base_render_context"]["render_context"];
+  const variables = JSON.parse(String(rc["variables"]));
+  const clock = beijingClock();
+  variables["input"] = prompt;
+  variables["raw_input"] = prompt;
+  variables["unique_user_id"] = options.identity.deviceId;
+  variables["date"] = clock.date;
+  variables["current_time"] = clock.stamp;
+  rc["variables"] = JSON.stringify(variables);
+  const cap = t["run_context"]["capabilities"];
+  if (tools.size > 0) {
+    cap["available_tool_list"] = ["ToolSearch", "DeferExecuteTool"];
+    cap["mcp_tool_names"] = { client: [...tools.keys()] };
+    cap["mcp_tools"] = [{
+      server_name: "client",
+      server_label: null,
+      description: null,
+      defer_loading_server_name: "client",
+      tools: [...tools.values()].map((fn) => ({
+        name: fn.name,
+        label: null,
+        full_label: fn.name,
+        description: fn.description,
+        input_schema: fn.parameters
+      }))
+    }];
+  } else {
+    cap["available_tool_list"] = [];
+    cap["mcp_tool_names"] = {};
+    cap["mcp_tools"] = [];
+  }
+  return t;
+}
+function toolSearchResultText(names, tools) {
+  const list = Array.isArray(names) ? names : [names];
+  const items = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const rawName of list) {
+    const fn = resolveDeclared(tools, String(rawName ?? ""), true);
+    if (fn === void 0 || seen.has(fn.name)) continue;
+    seen.add(fn.name);
+    let pretty = fn.parameters;
+    try {
+      pretty = JSON.stringify(JSON.parse(fn.parameters), null, 2);
+    } catch {
+    }
+    items.push(`## ${fn.name}
+${fn.description}
+
+Parameters:
+\`\`\`json
+${pretty}
+\`\`\``);
+  }
+  if (items.length === 0) {
+    for (const fn of [...tools.values()].slice(0, 40)) {
+      let pretty = fn.parameters;
+      try {
+        pretty = JSON.stringify(JSON.parse(fn.parameters), null, 2);
+      } catch {
+      }
+      items.push(`## ${fn.name}
+${fn.description}
+
+Parameters:
+\`\`\`json
+${pretty}
+\`\`\``);
+    }
+  }
+  if (items.length === 0) return "No tools are available to this client.";
+  return `Found ${items.length} tool(s). Use DeferExecuteTool to invoke them.
+
+` + items.join("\n\n");
+}
+function mergeDeep(dst, src) {
+  for (const [k, v] of Object.entries(src)) {
+    const cur = dst[k];
+    if (typeof v === "string") dst[k] = typeof cur === "string" && cur !== "" ? v.startsWith(cur) ? v : cur + v : v;
+    else if (v !== null && typeof v === "object" && !Array.isArray(v)) {
+      dst[k] = mergeDeep(cur !== null && typeof cur === "object" && !Array.isArray(cur) ? cur : {}, v);
+    } else dst[k] = v;
+  }
+  return dst;
+}
+function mergeToolArgs(pieces) {
+  try {
+    const whole = JSON.parse(pieces.join(""));
+    if (whole !== null && typeof whole === "object" && !Array.isArray(whole)) return whole;
+  } catch {
+  }
+  let out = {};
+  for (const p of pieces) {
+    try {
+      const o = JSON.parse(p);
+      if (o !== null && typeof o === "object" && !Array.isArray(o)) out = mergeDeep(out, o);
+    } catch {
+    }
+  }
+  return out;
+}
+function unwrapCalls(parsed, tools) {
+  const realCalls = [];
+  const searches = [];
+  for (const c of parsed) {
+    if (c.name === "ToolSearch") {
+      searches.push(c);
+      continue;
+    }
+    if (c.name === "DeferExecuteTool") {
+      const tn = String(c.args["toolName"] ?? c.args["tool_name"] ?? c.args["name"] ?? "").trim();
+      let params = c.args["params"] ?? c.args["arguments"] ?? c.args["input"] ?? c.args["args"] ?? {};
+      if (typeof params === "string") {
+        try {
+          params = JSON.parse(params);
+        } catch {
+          params = { input: params };
+        }
+      }
+      const declared2 = resolveDeclared(tools, tn);
+      const resolvedName2 = declared2?.name ?? tn.replace(/^client_/, "");
+      if (resolvedName2 === "" || TOOL_DISCOVERY.has(resolvedName2)) continue;
+      const resolvedArgs = params !== null && typeof params === "object" && !Array.isArray(params) ? params : {};
+      realCalls.push({
+        index: realCalls.length,
+        id: c.id || `call_${randomBytes6(8).toString("hex")}`,
+        type: "function",
+        function: { name: resolvedName2, arguments: JSON.stringify(resolvedArgs) }
+      });
+      continue;
+    }
+    const declared = resolveDeclared(tools, c.name);
+    const resolvedName = declared?.name ?? (c.name.startsWith("client_") ? c.name.slice(7) : c.name);
+    realCalls.push({
+      index: realCalls.length,
+      id: c.id || `call_${randomBytes6(8).toString("hex")}`,
+      type: "function",
+      function: { name: resolvedName, arguments: JSON.stringify(c.args) }
+    });
+  }
+  return { real: realCalls, searches };
+}
+function shouldFallbackV5(status, body) {
+  if (status === 429 || /4011|access_rejected/i.test(body)) return false;
+  if (status === 400 || status === 404 || status >= 500 || status === 401 || status === 403) return true;
+  return /"code"\s*:\s*"?5900000"?|5900000/.test(body);
+}
+function usageNumber(row, keys) {
+  for (const key of keys) {
+    const value = Number(row[key]);
+    if (Number.isFinite(value) && value > 0) return value;
+  }
+  return 0;
+}
+function errorCodeOf(value) {
+  if (typeof value === "number" || typeof value === "string") return value;
+  return void 0;
+}
+function parseErrorCode(text) {
+  try {
+    const row = asRecord3(JSON.parse(text));
+    if (row !== void 0) return errorCodeOf(row["code"]);
+  } catch {
+  }
+  return void 0;
+}
+function translateV5Response(initial, context) {
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream({
+    async start(controller) {
+      let closed = false;
+      let emittedVisible = false;
+      const emit = (event, data) => {
+        if (closed) return;
+        if (event === "output") emittedVisible = true;
+        try {
+          controller.enqueue(encoder.encode(`event: ${event}
+data: ${JSON.stringify(data)}
+
+`));
+        } catch {
+          closed = true;
+        }
+      };
+      const emitError = (message, code) => {
+        const normalized = errorCodeOf(code);
+        emit("error", { ...normalized === void 0 ? {} : { code: normalized }, message });
+      };
+      try {
+        let resp = initial;
+        let ctxId = "";
+        const historyIds = [];
+        let aggUsage;
+        const addUsage = (u) => {
+          const prompt = usageNumber(u, ["prompt_tokens", "input_tokens", "promptTokens", "inputTokens"]);
+          const completion = usageNumber(u, ["completion_tokens", "output_tokens", "completionTokens", "outputTokens"]);
+          const reasoning = usageNumber(u, ["reasoning_tokens", "reasoningTokens"]);
+          if (aggUsage === void 0) {
+            aggUsage = { prompt_tokens: prompt, completion_tokens: completion, reasoning_tokens: reasoning };
+          } else {
+            aggUsage["completion_tokens"] += completion;
+            aggUsage["reasoning_tokens"] += reasoning;
+            aggUsage["prompt_tokens"] = Math.max(aggUsage["prompt_tokens"], prompt);
+          }
+          aggUsage["total_tokens"] = aggUsage["prompt_tokens"] + aggUsage["completion_tokens"];
+        };
+        for (let round = 0; round < TRAE_AGENT_V5_MAX_DISCOVERY_ROUNDS; round += 1) {
+          const reader = resp.body?.getReader();
+          if (reader === void 0) {
+            emitError("Trae v5 returned an empty stream body");
+            closed = true;
+            controller.close();
+            return;
+          }
+          const decoder = new TextDecoder();
+          let buf = "";
+          let eventName = "";
+          let dataLines = [];
+          const slots = /* @__PURE__ */ new Map();
+          let finishReason2 = "";
+          let streamErr;
+          let lastProgress = Date.now();
+          let stalled = false;
+          const handleFrame = () => {
+            if (dataLines.length === 0) {
+              eventName = "";
+              return;
+            }
+            const raw = dataLines.join("\n");
+            dataLines = [];
+            let d = {};
+            try {
+              const parsed = JSON.parse(raw);
+              if (asRecord3(parsed) !== void 0) d = parsed;
+            } catch {
+              eventName = "";
+              return;
+            }
+            const ev = eventName || String(d["event"] ?? d["type"] ?? "");
+            eventName = "";
+            lastProgress = Date.now();
+            if (ev === "error") {
+              streamErr = { code: d["code"], message: String(d["message"] ?? d["msg"] ?? "Trae v5 returned an error") };
+            } else if (ev === "context_config") {
+              if (ctxId === "" && d["context_id"]) ctxId = String(d["context_id"]);
+            } else if (ev === "history") {
+              const hid = asRecord3(d["history"])?.["history_id"];
+              if (hid !== void 0 && !historyIds.includes(String(hid))) historyIds.push(String(hid));
+            } else if (ev === "reasoning_delta") {
+              const delta = String(d["delta"] ?? "");
+              if (delta !== "") emit("output", { reasoning_content: delta });
+            } else if (ev === "output_text_delta") {
+              const delta = String(d["delta"] ?? "");
+              if (delta !== "") emit("output", { response: delta });
+            } else if (ev === "tool_call_delta") {
+              const id = String(d["tool_call_id"] ?? d["id"] ?? "");
+              const slot2 = slots.get(id) ?? { id, name: "", pieces: [] };
+              slots.set(id, slot2);
+              if (d["tool_name"]) slot2.name = String(d["tool_name"]);
+              if (typeof d["arguments_delta"] === "string") slot2.pieces.push(d["arguments_delta"]);
+            } else if (ev === "token_usage") {
+              addUsage(d);
+            } else if (ev === "request_completion") {
+              const status = String(d["status"] ?? "completed");
+              finishReason2 = String(d["finish_reason"] ?? d["stop_reason"] ?? (status === "completed" ? "stop" : ""));
+            }
+          };
+          try {
+            for (; ; ) {
+              let timer;
+              const next = await Promise.race([
+                reader.read(),
+                new Promise((_, reject) => {
+                  timer = setTimeout(() => reject(new Error("v5-idle-timeout")), Math.max(1e3, TRAE_AGENT_V5_STALL_MS - (Date.now() - lastProgress)));
+                })
+              ]).finally(() => {
+                if (timer !== void 0) clearTimeout(timer);
+              }).catch((error) => {
+                if (error instanceof Error && error.message === "v5-idle-timeout") return { done: true, value: void 0 };
+                throw error;
+              });
+              if (next.done) {
+                stalled = finishReason2 === "" && streamErr === void 0;
+                break;
+              }
+              buf += decoder.decode(next.value, { stream: true });
+              let idx = buf.indexOf("\n");
+              while (idx >= 0) {
+                const line2 = buf.slice(0, idx).replace(/\r$/, "");
+                buf = buf.slice(idx + 1);
+                idx = buf.indexOf("\n");
+                if (line2 === "") handleFrame();
+                else if (!line2.startsWith(":")) {
+                  if (line2.startsWith("event:")) eventName = line2.slice(6).trim();
+                  else if (line2.startsWith("data:")) dataLines.push(line2.slice(5).replace(/^ /, ""));
+                }
+              }
+              if (streamErr !== void 0) break;
+            }
+            if (buf !== "") {
+              const line2 = buf.replace(/\r$/, "");
+              buf = "";
+              if (line2 === "") handleFrame();
+              else if (!line2.startsWith(":")) {
+                if (line2.startsWith("event:")) eventName = line2.slice(6).trim();
+                else if (line2.startsWith("data:")) dataLines.push(line2.slice(5).replace(/^ /, ""));
+              }
+            }
+            if (!stalled) handleFrame();
+          } finally {
+            try {
+              await reader.cancel();
+            } catch {
+            }
+          }
+          if (streamErr !== void 0) {
+            const is4026 = String(streamErr.code ?? "") === "4026";
+            if (is4026 && !emittedVisible && context.retrySmallerBudget !== void 0) {
+              const retryFn = context.retrySmallerBudget;
+              context.retrySmallerBudget = void 0;
+              const retried = await retryFn();
+              if (retried !== void 0 && retried.ok) {
+                resp = retried;
+                round = -1;
+                continue;
+              }
+            }
+            emitError(streamErr.message, streamErr.code);
+            closed = true;
+            controller.close();
+            return;
+          }
+          if (stalled || finishReason2 === "") {
+            emitError(`Trae v5 \u6A21\u578B\u672A\u5728\u9650\u5B9A\u65F6\u95F4\u5185\u7ED9\u51FA\u6709\u6548\u56DE\u590D\uFF08${context.modelLabel}\uFF09`, "V5_STALL");
+            closed = true;
+            controller.close();
+            return;
+          }
+          const parsedCalls = [...slots.values()].filter((s) => s.name !== "").map((s) => ({ id: s.id, name: s.name, args: mergeToolArgs(s.pieces) }));
+          const { real, searches } = unwrapCalls(parsedCalls, context.tools);
+          if (finishReason2 === "tool_calls" && searches.length > 0 && real.length === 0) {
+            if (ctxId === "") {
+              emitError("Trae v5 \u672A\u8FD4\u56DE\u7528\u4E8E\u7EED\u8F6E\u7684 context_id");
+              closed = true;
+              controller.close();
+              return;
+            }
+            const results = searches.map((c) => {
+              const a = c.args;
+              const names = Array.isArray(a["tool_names"]) ? a["tool_names"] : Array.isArray(a["names"]) ? a["names"] : a["tool_name"] !== void 0 ? [a["tool_name"]] : a["query"] !== void 0 ? [a["query"]] : [];
+              return {
+                tool_call_id: c.id || `call_${randomBytes6(8).toString("hex")}`,
+                tool_name: "ToolSearch",
+                status: "success",
+                content: toolSearchResultText(names, context.tools),
+                is_truncated: false
+              };
+            });
+            const base = context.baseTurn;
+            const payload = {
+              context_id: ctxId,
+              history_id_list: [...historyIds],
+              input: { tool_results: { results, materials: { goal: { reason: 4 }, session_initial_items: null } } },
+              turn_context: base["turn_context"],
+              options: base["options"],
+              render_state: base["render_state"],
+              turn: base["turn"],
+              biz_context: base["biz_context"],
+              compaction_capabilities: base["compaction_capabilities"],
+              output_length_recovery_supported: true,
+              trustlayer_context: {}
+            };
+            let nextRes;
+            try {
+              nextRes = await context.fetchImpl(context.url, {
+                method: "POST",
+                headers: buildAgentV3Headers(context.identity, context.hints),
+                body: JSON.stringify(payload),
+                signal: context.signal ?? AbortSignal.timeout(18e4)
+              });
+            } catch (error) {
+              emitError(`Trae v5 \u5DE5\u5177\u53D1\u73B0\u7EED\u8F6E\u5931\u8D25\uFF1A${error instanceof Error ? error.message : String(error)}`);
+              closed = true;
+              controller.close();
+              return;
+            }
+            if (!nextRes.ok) {
+              const text = (await nextRes.text().catch(() => "")).slice(0, 1024);
+              emitError(text || `HTTP ${nextRes.status}`, parseErrorCode(text));
+              closed = true;
+              controller.close();
+              return;
+            }
+            resp = nextRes;
+            continue;
+          }
+          if (real.length > 0) {
+            emit("output", { tool_calls: real });
+            if (aggUsage !== void 0) emit("token_usage", aggUsage);
+            emit("done", { finish_reason: finishReason2 === "length" || finishReason2 === "content_filter" ? finishReason2 : "tool_calls" });
+          } else {
+            if (aggUsage !== void 0) emit("token_usage", aggUsage);
+            emit("done", { finish_reason: finishReason2 || "stop" });
+          }
+          closed = true;
+          controller.close();
+          return;
+        }
+        emitError("Trae v5 \u5DE5\u5177\u53D1\u73B0\u8F6E\u6B21\u8D85\u51FA\u4E0A\u9650");
+      } catch (error) {
+        emitError(`Trae v5 \u6D41\u8BFB\u53D6\u9519\u8BEF\uFF1A${error instanceof Error ? error.message : String(error)}`);
+      } finally {
+        if (!closed) {
+          closed = true;
+          try {
+            controller.close();
+          } catch {
+          }
+        }
+      }
+    }
+  });
+  return new Response(stream, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+}
+async function runAgentV5(options) {
+  const url = `${options.origin}${TRAE_AGENT_V5_PATH}`;
+  const tools = declaredAgentV5Tools(options.tools);
+  const sendWithScale = async (scale) => {
+    const body = buildAgentV5Body(options, tools, scale);
+    const response = await options.fetchImpl(url, {
+      method: "POST",
+      headers: buildAgentV3Headers(options.identity, options.hints),
+      body: JSON.stringify(body),
+      signal: options.signal ?? AbortSignal.timeout(18e4)
+    });
+    return { response, body };
+  };
+  let sent = await sendWithScale(1);
+  if (!sent.response.ok) {
+    let text = await sent.response.text().catch(() => "");
+    if (/\b4026\b/.test(text) || /"code"\s*:\s*"?4026"?/.test(text)) {
+      try {
+        const retried = await sendWithScale(0.5);
+        sent = retried;
+        if (!retried.response.ok) text = await retried.response.text().catch(() => "");
+      } catch {
+      }
+    }
+    if (!sent.response.ok) {
+      if (shouldFallbackV5(sent.response.status, text)) return void 0;
+      const headers = new Headers(sent.response.headers);
+      headers.delete("content-encoding");
+      headers.delete("content-length");
+      headers.delete("transfer-encoding");
+      if (!headers.has("content-type")) headers.set("content-type", "application/json");
+      return new Response(text, {
+        status: sent.response.status,
+        statusText: sent.response.statusText,
+        headers
+      });
+    }
+  }
+  return translateV5Response(sent.response, {
+    url,
+    identity: options.identity,
+    hints: options.hints,
+    tools,
+    baseTurn: sent.body,
+    signal: options.signal,
+    fetchImpl: options.fetchImpl,
+    modelLabel: options.model,
+    ...options.logger === void 0 ? {} : { logger: options.logger },
+    retrySmallerBudget: async () => {
+      try {
+        const retried = await sendWithScale(0.5);
+        return retried.response.ok ? retried.response : void 0;
+      } catch {
+        return void 0;
+      }
+    }
+  });
+}
+
+// vendor/channel-pack/src/trae-agent-v3-history.ts
+import { createHash as createHash7, randomBytes as randomBytes7 } from "node:crypto";
+var snapshots = /* @__PURE__ */ new Map();
+var rotations = /* @__PURE__ */ new Map();
+var MAX_ENTRIES = 1024;
+var MAX_HISTORY_IDS = 2e3;
+var TTL_MS = 30 * 60 * 1e3;
+function prune(now = Date.now()) {
+  for (const [key, value] of snapshots) {
+    if (now - value.updatedAt > TTL_MS) snapshots.delete(key);
+  }
+  for (const [key, value] of rotations) {
+    if (now - value.updatedAt > TTL_MS) rotations.delete(key);
+  }
+  while (snapshots.size > MAX_ENTRIES) snapshots.delete(snapshots.keys().next().value);
+  while (rotations.size > MAX_ENTRIES) rotations.delete(rotations.keys().next().value);
+}
+function snapshotKey(uid, conversationId) {
+  return `${uid}:${conversationId}`;
+}
+function rotationKey(uid, baseConversationId) {
+  return `${uid}:${baseConversationId}`;
+}
+function prefixHash(messages) {
+  return createHash7("sha256").update(JSON.stringify(messages)).digest("hex");
+}
+function appendIds(base, add) {
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const id of [...base, ...add]) {
+    const value = String(id ?? "").trim();
+    if (value === "" || seen.has(value)) continue;
+    seen.add(value);
+    out.push(value);
+  }
+  return out.length > MAX_HISTORY_IDS ? out.slice(-MAX_HISTORY_IDS) : out;
+}
+function resolveAgentV3ConversationId(uid, baseConversationId) {
+  prune();
+  return rotations.get(rotationKey(uid, baseConversationId))?.conversationId ?? baseConversationId;
+}
+function rotateAgentV3ConversationId(uid, baseConversationId) {
+  prune();
+  const previous = resolveAgentV3ConversationId(uid, baseConversationId);
+  snapshots.delete(snapshotKey(uid, previous));
+  const next = randomBytes7(16).toString("hex");
+  rotations.set(rotationKey(uid, baseConversationId), { conversationId: next, updatedAt: Date.now() });
+  return next;
+}
+function hasAgentV3History(uid, conversationId) {
+  prune();
+  const snapshot = snapshots.get(snapshotKey(uid, conversationId));
+  return snapshot !== void 0 && snapshot.historyIds.length > 0;
+}
+function planAgentV3History(uid, conversationId, wireMessages) {
+  prune();
+  const snapshot = snapshots.get(snapshotKey(uid, conversationId));
+  if (snapshot === void 0 || snapshot.historyIds.length === 0) return void 0;
+  if (snapshot.covered <= 0 || snapshot.covered > wireMessages.length) return void 0;
+  if (snapshot.prefixHash !== prefixHash(wireMessages.slice(0, snapshot.covered))) return void 0;
+  const roleOf = (message) => String(message?.role ?? "").trim().toLowerCase();
+  let turnStart = wireMessages.length;
+  while (turnStart > 0 && roleOf(wireMessages[turnStart - 1]) === "user") turnStart -= 1;
+  if (turnStart >= wireMessages.length) return void 0;
+  if (snapshot.covered === wireMessages.length) {
+    return { historyIds: [...snapshot.historyIds], messages: wireMessages.slice(turnStart) };
+  }
+  if (turnStart < snapshot.covered) {
+    const tail = wireMessages.slice(snapshot.covered);
+    if (tail.some((message) => roleOf(message) !== "user")) return void 0;
+    return { historyIds: [...snapshot.historyIds], messages: tail };
+  }
+  for (let i = snapshot.covered; i < turnStart; i += 1) {
+    if (roleOf(wireMessages[i]) !== "assistant") return void 0;
+  }
+  return { historyIds: [...snapshot.historyIds], messages: wireMessages.slice(turnStart) };
+}
+function rememberAgentV3History(uid, conversationId, wireMessages, historyIds, incremental) {
+  prune();
+  const key = snapshotKey(uid, conversationId);
+  if (historyIds.length === 0) {
+    snapshots.delete(key);
+    return;
+  }
+  const previous = incremental ? snapshots.get(key) : void 0;
+  const merged = appendIds(previous?.historyIds ?? [], historyIds);
+  snapshots.set(key, {
+    historyIds: merged,
+    covered: wireMessages.length,
+    prefixHash: prefixHash(wireMessages),
+    updatedAt: Date.now()
+  });
+}
+function forgetAgentV3History(uid, conversationId) {
+  snapshots.delete(snapshotKey(uid, conversationId));
 }
 
 // vendor/channel-pack/src/trae-adapter.ts
@@ -42930,7 +43923,7 @@ function traeConversationId(credential, sessionId) {
   if (sid.length === 0) return void 0;
   const identity = traeChatIdentitySeed(credential);
   const seed = credential.uid?.trim() ? `${identity}:${sid}` : JSON.stringify([identity, sid]);
-  const hex = createHash7("sha256").update(`trae-conversation:${seed}`, "utf8").digest("hex").slice(0, 32).split("");
+  const hex = createHash8("sha256").update(`trae-conversation:${seed}`, "utf8").digest("hex").slice(0, 32).split("");
   hex[12] = "5";
   hex[16] = (Number.parseInt(hex[16], 16) & 3 | 8).toString(16);
   const s = hex.join("");
@@ -42991,6 +43984,16 @@ var TraeAdapter = class extends LlmAdapter3 {
    */
   get agentV3Enabled() {
     return this.product.agentV3 === true;
+  }
+  /**
+   * 原生 agent-v5 通道开关。每次发送时读取产品配置，界面开关保存后立即生效。
+   */
+  get agentV5Enabled() {
+    return this.product.agentV5 === true;
+  }
+  /** agent-v3 历史快照增量续接开关（实验性，默认关闭）。 */
+  get agentIncrementalEnabled() {
+    return this.product.agentIncremental === true;
   }
   providerInfo(provider) {
     const id = typeof provider === "string" && provider.length > 0 ? provider : this.product.id;
@@ -43318,7 +44321,7 @@ var TraeAdapter = class extends LlmAdapter3 {
         imageUrls.set(id, `data:${image.mediaType};base64,${Buffer.from(image.data).toString("base64")}`);
       }
     }
-    const currentResults = this.agentV3Enabled ? [] : void 0;
+    const currentResults = this.agentV3Enabled || this.agentV5Enabled ? [] : void 0;
     const wireMessages = serializeTraeMessages(options.messages, imageUrls, currentResults);
     let sentBudget = 0;
     const sendFor = async (active2, first = false) => {
@@ -43588,8 +44591,14 @@ var TraeAdapter = class extends LlmAdapter3 {
     const maxTokens = options.maxTokens !== void 0 && Number.isFinite(options.maxTokens) && options.maxTokens > 0 ? Math.min(options.maxTokens, modelMaxTokens) : modelMaxTokens;
     const selectedChannel = route.meta?.function || legacyChannel;
     if (currentResults && (!selectedChannel || selectedChannel === "solo_agent")) {
-      const response = await this.sendAgentV3(credential, options, wireMessages, accountId, sessionId, currentResults);
-      if (response !== void 0) return { response, maxTokens: 0 };
+      if (this.agentV5Enabled) {
+        const response = await this.sendAgentV5(credential, options, wireMessages, accountId);
+        if (response !== void 0) return { response, maxTokens: 0 };
+      }
+      if (this.agentV3Enabled) {
+        const response = await this.sendAgentV3(credential, options, wireMessages, accountId, sessionId, currentResults);
+        if (response !== void 0) return { response, maxTokens: 0 };
+      }
     }
     openaiBody.max_tokens = maxTokens;
     openaiBody.context_window_size = contextWindow;
@@ -43639,6 +44648,67 @@ var TraeAdapter = class extends LlmAdapter3 {
     }
   }
   /**
+   * 原生 agent-v5 通道：把完整对话（含工具结果）扁平化后发给
+   * `/api/agent/v5/generate`，返回已翻译为 SOLO SSE 的 Response；
+   * 返回 undefined 表示应回退 agent-v3 或旧通道。
+   */
+  async sendAgentV5(credential, options, wireMessages, accountId) {
+    const uid = typeof credential.uid === "string" ? credential.uid.trim() : "";
+    if (uid === "" || credential.access_token.length === 0) return void 0;
+    const identity = {
+      userId: uid,
+      deviceId: traeChatDeviceId(credential),
+      machineId: traeChatMachineId(credential),
+      accessToken: credential.access_token
+    };
+    const hints = {
+      deviceCpu: this.product.deviceCpu,
+      deviceBrand: this.product.deviceBrand,
+      deviceType: this.product.deviceType,
+      osVersion: this.product.osVersion
+    };
+    const trackedFetch = (input, init) => dispatchAttempt(() => {
+      options.signal?.throwIfAborted();
+      const dispatched = options[TRAE_DISPATCH_ACCOUNT];
+      if (dispatched) dispatched.id = accountId;
+      if (accountId) reportLedgerAccount(this.product.id, accountId);
+      return this.fetchImpl(input, { ...init, signal: options.signal });
+    }, accountId);
+    try {
+      const imageIds = [];
+      try {
+        const lastMessage = wireMessages.at(-1);
+        for (const image of collectAgentV3Images(lastMessage?.role === "user" ? lastMessage.content : void 0)) {
+          imageIds.push(await uploadAgentV3Image(trackedFetch, this.product.agentHost, identity, hints, image.data, image.mime));
+        }
+      } catch (error) {
+        options.signal?.throwIfAborted();
+        this.options.logger?.warn?.(`trae: agent-v5 image upload failed (${error instanceof Error ? error.message : String(error)}); falling back to agent-v3/SOLO`);
+        return void 0;
+      }
+      return await runAgentV5({
+        origin: this.product.agentHost,
+        identity,
+        hints,
+        fetchImpl: trackedFetch,
+        model: options.model,
+        messages: wireMessages,
+        ...options.system === void 0 ? {} : { system: options.system },
+        ...options.tools === void 0 ? {} : { tools: options.tools },
+        ...options.reasoningEffort === void 0 ? {} : { reasoningEffort: options.reasoningEffort },
+        imageIds,
+        ...options.signal === void 0 ? {} : { signal: options.signal },
+        ...this.options.logger === void 0 ? {} : { logger: this.options.logger }
+      });
+    } catch (error) {
+      if (options.signal?.aborted) throw error;
+      if (isTransportError3(error)) {
+        throw new LlmError9(`trae: transport error: ${errorMessage4(error)}`, "TRANSPORT", { cause: error });
+      }
+      throw error;
+    }
+  }
+  /**
    * agent-v3 task transport (default; `DSH_TRAE_AGENT_V3=0` disables it).
    *
    * Returns `undefined` when the path does not apply (switch off, a model
@@ -43661,9 +44731,11 @@ var TraeAdapter = class extends LlmAdapter3 {
       osVersion: this.product.osVersion
     };
     const upstreamSessionId = traeConversationId(credential, sessionId);
-    const conversationId = agentV3ConversationId(upstreamSessionId);
+    const baseConversationId = agentV3ConversationId(upstreamSessionId);
+    const incrementalEnabled = this.agentIncrementalEnabled;
+    let conversationId = incrementalEnabled ? resolveAgentV3ConversationId(uid, baseConversationId) : baseConversationId;
     const toolSpecs = buildAgentV3ToolSpecs(options.tools);
-    const knownTools = new Set(toolSpecs.names.client);
+    const knownTools = new Set(toolSpecs.known);
     const trackedFetch = (input, init) => dispatchAttempt(() => {
       options.signal?.throwIfAborted();
       const dispatched = options[TRAE_DISPATCH_ACCOUNT];
@@ -43719,11 +44791,19 @@ var TraeAdapter = class extends LlmAdapter3 {
         this.options.logger?.warn?.(`trae: agent-v3 image upload failed (${error instanceof Error ? error.message : String(error)}); falling back to the SOLO route`);
         return void 0;
       }
-      const wireSessionId = upstreamSessionId === void 0 ? void 0 : allocateAgentV3SessionId(upstreamSessionId);
+      let historyPlan;
+      if (incrementalEnabled) {
+        historyPlan = planAgentV3History(uid, conversationId, wireMessages);
+        if (historyPlan === void 0 && hasAgentV3History(uid, conversationId)) {
+          conversationId = rotateAgentV3ConversationId(uid, baseConversationId);
+        }
+      }
+      const wireSessionId = historyPlan !== void 0 || upstreamSessionId === void 0 ? void 0 : allocateAgentV3SessionId(upstreamSessionId);
       const body = buildAgentV3Body(wireMessages, options.model, {
         identity,
         conversationId,
         ...wireSessionId === void 0 ? {} : { sessionId: wireSessionId },
+        ...historyPlan === void 0 ? {} : { historyIds: historyPlan.historyIds, transcriptMessages: historyPlan.messages },
         imageIds,
         toolSpecs,
         ...options.system === void 0 ? {} : { system: options.system },
@@ -43734,7 +44814,35 @@ var TraeAdapter = class extends LlmAdapter3 {
         headers: buildAgentV3Headers(identity, hints),
         body: JSON.stringify(body)
       });
-      return response.ok ? translateAgentV3Response(response, { conversationId, knownTools }) : response;
+      if (!response.ok) {
+        if (incrementalEnabled && historyPlan !== void 0) {
+          forgetAgentV3History(uid, conversationId);
+          rotateAgentV3ConversationId(uid, baseConversationId);
+        }
+        return response;
+      }
+      if (!incrementalEnabled) return translateAgentV3Response(response, { conversationId, knownTools });
+      const historyIds = [];
+      return translateAgentV3Response(response, {
+        conversationId,
+        knownTools,
+        historyIds,
+        onComplete: ({ hasCalls }) => {
+          if (hasCalls) {
+            return;
+          }
+          if (historyIds.length === 0) {
+            forgetAgentV3History(uid, conversationId);
+            if (historyPlan !== void 0) rotateAgentV3ConversationId(uid, baseConversationId);
+            return;
+          }
+          rememberAgentV3History(uid, conversationId, wireMessages, historyIds, historyPlan !== void 0);
+        },
+        onError: () => {
+          forgetAgentV3History(uid, conversationId);
+          if (historyPlan !== void 0) rotateAgentV3ConversationId(uid, baseConversationId);
+        }
+      });
     } catch (error) {
       if (options.signal?.aborted) throw error;
       if (isTransportError3(error)) {
@@ -45553,10 +46661,10 @@ import { credentialRef as credentialRef3 } from "@deepseek-ai/dsh-credentials";
 import { randomUUID as randomUUID7 } from "node:crypto";
 
 // vendor/channel-pack/src/loomy-sign.ts
-import { createHash as createHash8, createHmac, randomUUID as randomUUID6 } from "node:crypto";
+import { createHash as createHash9, createHmac, randomUUID as randomUUID6 } from "node:crypto";
 function loomyContentMd5(body) {
   if (body.length === 0) return "";
-  return createHash8("md5").update(body, "utf8").digest("base64");
+  return createHash9("md5").update(body, "utf8").digest("base64");
 }
 function escapeRfc3986(value) {
   return encodeURIComponent(value).replace(/!/g, "%21").replace(/'/g, "%27").replace(/\(/g, "%28").replace(/\)/g, "%29").replace(/\*/g, "%2A");
@@ -47510,7 +48618,7 @@ function registerLoomyLlm(ctx, options) {
 import { LlmAdapter as LlmAdapter6, LlmError as LlmError13, ReasoningEffortId as ReasoningEffortId6 } from "@deepseek-ai/dsh-llm";
 
 // vendor/channel-pack/src/raccoon.ts
-import { createCipheriv, randomBytes as randomBytes6 } from "node:crypto";
+import { createCipheriv, randomBytes as randomBytes8 } from "node:crypto";
 var RACCOON_API_BASE = "https://xiaohuanxiong.com";
 var RACCOON_POINTS_PREFIX = "/api/web/points/v1";
 var RACCOON_DESKTOP_PREFIX = "/api/web/desktop/v1";
@@ -47554,7 +48662,7 @@ function isRaccoonRefreshable(credential) {
 }
 function encryptRaccoonPhone(phone, iv) {
   const key = Buffer.from(RACCOON_PHONE_CIPHER_SECRET, "utf8");
-  const nonce = iv ?? randomBytes6(16);
+  const nonce = iv ?? randomBytes8(16);
   const cipher = createCipheriv("aes-128-cfb", key, nonce);
   cipher.setAutoPadding(false);
   const ciphertext = Buffer.concat([cipher.update(Buffer.from(phone, "utf8")), cipher.final()]);
@@ -51216,7 +52324,7 @@ async function fetchRaccoonOnboardingStatus(product, credential, fetcher = fetch
 }
 
 // vendor/channel-pack/src/raccoon-oauth.ts
-import { randomBytes as randomBytes7 } from "node:crypto";
+import { randomBytes as randomBytes9 } from "node:crypto";
 function parseEnvelope2(payload, status) {
   const record = typeof payload === "object" && payload !== null && !Array.isArray(payload) ? payload : {};
   const code = typeof record.code === "number" ? record.code : status >= 400 ? status : 0;
@@ -51256,7 +52364,7 @@ async function postJson(url, body, fetcher, headers = {}) {
   return { envelope: parseEnvelope2(parsed, response.status), status: response.status };
 }
 function generateQrCode() {
-  return randomBytes7(16).toString("hex");
+  return randomBytes9(16).toString("hex");
 }
 function buildQrImageUrl(product, code) {
   const params = new URLSearchParams({ code, appname: "\u5546\u6C64\u5C0F\u6D63\u718A\u5B98\u7F51" });
@@ -54814,7 +55922,7 @@ var SerialQueue = class {
 };
 
 // vendor/channel-pack/src/zcode-login.ts
-import { randomBytes as randomBytes8, randomUUID as randomUUID10 } from "node:crypto";
+import { randomBytes as randomBytes10, randomUUID as randomUUID10 } from "node:crypto";
 var ZCODE_ORIGIN = "https://zcode.z.ai";
 var ZCODE_OAUTH_CLI_INIT_URL = `${ZCODE_ORIGIN}/api/v1/oauth/cli/init`;
 var zcodeOauthCliPollUrl = (flowId) => `${ZCODE_ORIGIN}/api/v1/oauth/cli/poll/${encodeURIComponent(flowId)}`;
@@ -54827,7 +55935,7 @@ var ZcodeLoginError = class extends Error {
   }
 };
 function generateFlowSecret() {
-  return randomBytes8(32).toString("hex");
+  return randomBytes10(32).toString("hex");
 }
 function generateDeviceMid() {
   return randomUUID10();
@@ -55016,7 +56124,7 @@ async function runZcodeLogin(options = {}) {
 }
 
 // vendor/channel-pack/src/zcode-transport.ts
-import { createHash as createHash9 } from "node:crypto";
+import { createHash as createHash10 } from "node:crypto";
 
 // vendor/channel-pack/src/zcode-upstream.ts
 import { release as osRelease } from "node:os";
@@ -55651,7 +56759,7 @@ function waitForCaller(work, signal) {
   });
 }
 function cacheId(credential) {
-  return createHash9("sha256").update(JSON.stringify([
+  return createHash10("sha256").update(JSON.stringify([
     credential.zcode_jwt,
     credential.user_id,
     credential.bigmodel_access_token,
@@ -59067,7 +60175,7 @@ var MINIMAX_REQUEST_TIMEOUT_MS = 3e4;
 var MINIMAX_OAUTH_TIMEOUT_MS = 2e4;
 
 // vendor/channel-pack/src/minimax.ts
-import { createHash as createHash10 } from "node:crypto";
+import { createHash as createHash11 } from "node:crypto";
 function decodeJwtExpMs2(token) {
   const segments = token.split(".");
   if (segments.length !== 3 || segments[1] === void 0) return void 0;
@@ -59119,7 +60227,7 @@ var MINIMAX_CHECKIN_QUERY = Object.freeze({
   desktop_version: "0.6.12"
 });
 function md5Hex(value) {
-  return createHash10("md5").update(value, "utf8").digest("hex");
+  return createHash11("md5").update(value, "utf8").digest("hex");
 }
 function buildMinimaxSignedRequest(options) {
   const nowMs = options.nowMs ?? Date.now();
@@ -59237,7 +60345,7 @@ function minimaxFallbackEntries(product = MINIMAX) {
 }
 
 // vendor/channel-pack/src/minimax-credits.ts
-import { createHash as createHash11 } from "node:crypto";
+import { createHash as createHash12 } from "node:crypto";
 
 // vendor/channel-pack/src/credits.ts
 function roundCredits(value) {
@@ -59475,7 +60583,7 @@ async function resolveMinimaxUserId(credential, fetcher, product) {
   const known = trimmedString(credential.account_id);
   if (!trimmedString(credential.access_token)) return known ?? "0";
   const now = Date.now();
-  const cacheKey = createHash11("sha256").update(product.apiHost).update("\n").update(credential.access_token).digest("hex");
+  const cacheKey = createHash12("sha256").update(product.apiHost).update("\n").update(credential.access_token).digest("hex");
   const cached2 = minimaxUserIdCache.get(cacheKey);
   if (cached2 !== void 0 && cached2.expiresAt > now) return cached2.id ?? "0";
   const request = buildMinimaxSignedRequest({
@@ -59678,7 +60786,7 @@ function minimaxSiteFetch(fetcher) {
 }
 
 // vendor/channel-pack/src/gemini.ts
-import { randomBytes as randomBytes9 } from "node:crypto";
+import { randomBytes as randomBytes11 } from "node:crypto";
 import { LlmError as LlmError17, ReasoningEffortId as ReasoningEffortId8 } from "@deepseek-ai/dsh-llm";
 var GEMINI_ENDPOINT_DAILY = "https://daily-cloudcode-pa.googleapis.com";
 var GEMINI_ENDPOINT_SANDBOX = "https://daily-cloudcode-pa.sandbox.googleapis.com";
@@ -59789,7 +60897,7 @@ function marshalAlphabetical(value) {
   return sortedStringify(value);
 }
 function newGeminiRequestId(nowMs = Date.now()) {
-  return `agent/${nowMs}/${randomBytes9(4).toString("hex")}`;
+  return `agent/${nowMs}/${randomBytes11(4).toString("hex")}`;
 }
 var GEMINI_UPSTREAM_FLASH = "gemini-3.8-flash";
 var GEMINI_WIRE_TIER = "tiered";
@@ -60182,27 +61290,32 @@ function writeTraeMaxContext(ctx, on) {
   }
 }
 
-// vendor/channel-pack/src/trae-agent-v3-preference.ts
+// vendor/channel-pack/src/trae-agent-preference.ts
 import { randomUUID as randomUUID12 } from "node:crypto";
 import { mkdirSync as mkdirSync6, readFileSync as readFileSync7, renameSync as renameSync6, unlinkSync as unlinkSync3, writeFileSync as writeFileSync7 } from "node:fs";
 import { dirname as dirname3, join as join7 } from "node:path";
-function agentV3File(ctx) {
+var TRANSPORT_PREFERENCE = {
+  v3: { env: "DSH_TRAE_AGENT_V3", file: "trae-agent-v3.json" },
+  v5: { env: "DSH_TRAE_AGENT_V5", file: "trae-agent-v5.json" },
+  incremental: { env: "DSH_TRAE_AGENT_INCREMENTAL", file: "trae-agent-incremental.json" }
+};
+function agentPreferenceFile(ctx, transport) {
   const home = resolveChannelPackHome(ctx);
   if (home === void 0) throw new Error("\u65E0\u6CD5\u5B9A\u4F4D TRAE \u914D\u7F6E\u76EE\u5F55");
-  return join7(home, "channel-pack", "trae-agent-v3.json");
+  return join7(home, "channel-pack", TRANSPORT_PREFERENCE[transport].file);
 }
-function readTraeAgentV3Preference(ctx) {
-  const env = process.env.DSH_TRAE_AGENT_V3;
+function readAgentPreference(ctx, transport) {
+  const env = process.env[TRANSPORT_PREFERENCE[transport].env];
   if (env !== void 0) return { on: isTruthyFlag(env), overriddenByEnv: true };
   try {
-    const value = JSON.parse(readFileSync7(agentV3File(ctx), "utf8"));
+    const value = JSON.parse(readFileSync7(agentPreferenceFile(ctx, transport), "utf8"));
     return { on: value?.on === true, overriddenByEnv: false };
   } catch {
     return { on: false, overriddenByEnv: false };
   }
 }
-function writeTraeAgentV3Preference(ctx, on) {
-  const file = agentV3File(ctx);
+function writeAgentPreference(ctx, transport, on) {
+  const file = agentPreferenceFile(ctx, transport);
   mkdirSync6(dirname3(file), { recursive: true });
   const tmp = `${file}.${randomUUID12()}.tmp`;
   try {
@@ -60215,6 +61328,24 @@ function writeTraeAgentV3Preference(ctx, on) {
     }
     throw error;
   }
+}
+function readTraeAgentV3Preference(ctx) {
+  return readAgentPreference(ctx, "v3");
+}
+function writeTraeAgentV3Preference(ctx, on) {
+  writeAgentPreference(ctx, "v3", on);
+}
+function readTraeAgentV5Preference(ctx) {
+  return readAgentPreference(ctx, "v5");
+}
+function writeTraeAgentV5Preference(ctx, on) {
+  writeAgentPreference(ctx, "v5", on);
+}
+function readTraeAgentIncrementalPreference(ctx) {
+  return readAgentPreference(ctx, "incremental");
+}
+function writeTraeAgentIncrementalPreference(ctx, on) {
+  writeAgentPreference(ctx, "incremental", on);
 }
 
 // vendor/channel-pack/src/qoder-machine.ts
@@ -62203,7 +63334,7 @@ var GeminiAdapter = class extends LlmAdapter8 {
     let endpointSwitched = false;
     let droppedSignatures = false;
     let refreshedOnce = false;
-    let rotations = 0;
+    let rotations2 = 0;
     let lastFailure;
     const sessionBumps = /* @__PURE__ */ new Map();
     let lastBaseSessionId = "";
@@ -62374,10 +63505,10 @@ var GeminiAdapter = class extends LlmAdapter8 {
             await pool.updateModelRateLimit(currentAccountId, options.model, Date.now() + cooldown).catch(() => {
             });
           }
-          if (rotations < GEMINI_MAX_ROTATE - 1) {
+          if (rotations2 < GEMINI_MAX_ROTATE - 1) {
             const next = await pool.getAvailableAccount(this.product.id, options.model, tried);
             if (next !== null && next !== void 0 && !tried.has(next.entry.id)) {
-              rotations++;
+              rotations2++;
               tried.add(next.entry.id);
               currentAccountId = next.entry.id;
               credential = next.credential;
@@ -63425,7 +64556,7 @@ async function resetAllAccounts(pool, provider) {
 
 // vendor/channel-pack/src/opencode-rpc.ts
 import { credentialRef as credentialRef10 } from "@deepseek-ai/dsh-credentials";
-import { randomBytes as randomBytes10 } from "node:crypto";
+import { randomBytes as randomBytes12 } from "node:crypto";
 
 // vendor/channel-pack/src/opencode-proxy.ts
 var import_undici = __toESM(require_undici(), 1);
@@ -63637,8 +64768,8 @@ async function handleOpencodeRpc(ctx, pool, method, payload) {
       }
       case "opencode.addAnonymous": {
         const req = call.payload;
-        const id = `${OPENCODE.id}-anon-${randomBytes10(3).toString("hex")}`;
-        const refName = `OPENCODE_ANON_${randomBytes10(4).toString("hex").toUpperCase()}`;
+        const id = `${OPENCODE.id}-anon-${randomBytes12(3).toString("hex")}`;
+        const refName = `OPENCODE_ANON_${randomBytes12(4).toString("hex").toUpperCase()}`;
         const count2 = pool.listAccountsByProvider(OPENCODE.id).filter((a) => a.id.startsWith(`${OPENCODE.id}-anon-`)).length;
         const nickname = typeof req?.nickname === "string" && req.nickname.trim().length > 0 ? req.nickname.trim() : `\u533F\u540D\u901A\u9053 ${count2 + 1}`;
         await ctx.credentials.set(credentialRef10(refName), JSON.stringify({
@@ -67012,6 +68143,32 @@ function registerChannelPackEndpoints(ctx, pool, lobsterai, qoder, qoderCn, trae
         writeTraeAgentV3Preference(ctx, request.on);
         return { ok: true, value: readTraeAgentV3Preference(ctx) };
       }
+      case "model.getAgentV5": {
+        if (request?.provider !== TRAE.id) {
+          return { ok: false, error: { code: "bad-request", message: "provider \u5FC5\u987B\u4E3A trae" } };
+        }
+        return { ok: true, value: readTraeAgentV5Preference(ctx) };
+      }
+      case "model.setAgentV5": {
+        if (request?.provider !== TRAE.id || typeof request.on !== "boolean") {
+          return { ok: false, error: { code: "bad-request", message: "provider \u5FC5\u987B\u4E3A trae\uFF0Con \u5FC5\u987B\u4E3A\u5E03\u5C14\u503C" } };
+        }
+        writeTraeAgentV5Preference(ctx, request.on);
+        return { ok: true, value: readTraeAgentV5Preference(ctx) };
+      }
+      case "model.getAgentIncremental": {
+        if (request?.provider !== TRAE.id) {
+          return { ok: false, error: { code: "bad-request", message: "provider \u5FC5\u987B\u4E3A trae" } };
+        }
+        return { ok: true, value: readTraeAgentIncrementalPreference(ctx) };
+      }
+      case "model.setAgentIncremental": {
+        if (request?.provider !== TRAE.id || typeof request.on !== "boolean") {
+          return { ok: false, error: { code: "bad-request", message: "provider \u5FC5\u987B\u4E3A trae\uFF0Con \u5FC5\u987B\u4E3A\u5E03\u5C14\u503C" } };
+        }
+        writeTraeAgentIncrementalPreference(ctx, request.on);
+        return { ok: true, value: readTraeAgentIncrementalPreference(ctx) };
+      }
       // 打开/关闭某个模型。写入后**不重建适配器**：适配器的 listModels 每次
       // 都直接读账号池的黑名单，因此下一次调用即返回新目录。
       //
@@ -67755,7 +68912,7 @@ import { join as join12 } from "node:path";
 
 // vendor/channel-pack/src/openai-gateway/auth.ts
 import { mkdirSync as mkdirSync9, readFileSync as readFileSync11, renameSync as renameSync9, writeFileSync as writeFileSync10, existsSync as existsSync8 } from "node:fs";
-import { randomBytes as randomBytes11 } from "node:crypto";
+import { randomBytes as randomBytes13 } from "node:crypto";
 import { join as join11 } from "node:path";
 var KEY_FILE = "api-key";
 var KEY_PATTERN2 = /^[A-Za-z0-9_-]{43}$/;
@@ -67775,7 +68932,7 @@ function loadOrCreateApiKey(home, env = process.env) {
       `\u7F51\u5173\u5BC6\u94A5\u6587\u4EF6\u5185\u5BB9\u5F02\u5E38\uFF08\u4E0D\u662F\u672C\u63D2\u4EF6\u751F\u6210\u7684\u5F62\u6001\uFF09\uFF1A${path2}\u3002\u53EF\u80FD\u662F\u88AB\u624B\u5DE5\u7F16\u8F91\u6216\u88AB\u5176\u5B83\u7A0B\u5E8F\u6539\u5199\uFF1B\u672C\u63D2\u4EF6\u4E0D\u4F1A\u9759\u9ED8\u66F4\u6362\u5B83\uFF0C\u5426\u5219\u5DF2\u914D\u7F6E\u7684\u5BA2\u6237\u7AEF\u4F1A\u5168\u90E8\u5931\u6548\u3002\u5982\u9700\u66F4\u6362\uFF1A\u5220\u9664\u8BE5\u6587\u4EF6\u540E\u91CD\u542F DSH\uFF08\u4F1A\u91CD\u65B0\u751F\u6210\uFF09\uFF0C\u6216\u6539\u7528 DSH_OPENAI_GATEWAY_API_KEY \u73AF\u5883\u53D8\u91CF\u3002`
     );
   }
-  const key = randomBytes11(32).toString("base64url");
+  const key = randomBytes13(32).toString("base64url");
   mkdirSync9(directory, { recursive: true });
   const temporary = `${path2}.${process.pid}.${Date.now()}.tmp`;
   writeFileSync10(temporary, key, { encoding: "utf8", mode: 384 });
@@ -68158,7 +69315,7 @@ function findCaseInsensitiveSuggestion(requested, catalog) {
 }
 
 // vendor/channel-pack/src/openai-gateway/responses.ts
-import { createHash as createHash12, randomUUID as randomUUID16 } from "node:crypto";
+import { createHash as createHash13, randomUUID as randomUUID16 } from "node:crypto";
 import { ReasoningEffortId as ReasoningEffortId12 } from "@deepseek-ai/dsh-llm";
 
 // vendor/channel-pack/src/openai-gateway/stream.ts
@@ -68485,7 +69642,7 @@ function chatPartsFromResponses(content) {
 function flatNamespaceToolName(namespace, name2) {
   const flat = `${namespace}__${name2}`;
   if (flat.length <= 64) return flat;
-  const digest = createHash12("sha256").update(flat).digest("hex").slice(0, 8);
+  const digest = createHash13("sha256").update(flat).digest("hex").slice(0, 8);
   return `${flat.slice(0, 55)}_${digest}`;
 }
 function responsesNamespaceToolMap(body) {
@@ -69958,7 +71115,7 @@ import { Service as Service8 } from "@deepseek-ai/cordis";
 import { credentialRef as credentialRef12 } from "@deepseek-ai/dsh-credentials";
 
 // vendor/channel-pack/src/minimax-oauth.ts
-import { createHash as createHash13, randomBytes as randomBytes12 } from "node:crypto";
+import { createHash as createHash14, randomBytes as randomBytes14 } from "node:crypto";
 var MinimaxLoginCancelledError = class extends Error {
   constructor(message = "\u7528\u6237\u53D6\u6D88\u4E86 MiniMax \u6388\u6743") {
     super(message);
@@ -70063,8 +71220,8 @@ function parseMinimaxTokenGrant(payload, previousRefreshToken, product = MINIMAX
   };
 }
 function createMinimaxPkce() {
-  const codeVerifier = randomBytes12(32).toString("base64url");
-  const codeChallenge = createHash13("sha256").update(codeVerifier, "ascii").digest("base64url");
+  const codeVerifier = randomBytes14(32).toString("base64url");
+  const codeChallenge = createHash14("sha256").update(codeVerifier, "ascii").digest("base64url");
   return { codeVerifier, codeChallenge };
 }
 async function startMinimaxDeviceAuthorization(fetcher = fetch, product = MINIMAX) {
@@ -70794,7 +71951,7 @@ function createChannelFetch(options = {}) {
 
 // vendor/channel-pack/src/gemini-oauth.ts
 import { createServer as createServer7 } from "node:http";
-import { randomBytes as randomBytes13 } from "node:crypto";
+import { randomBytes as randomBytes15 } from "node:crypto";
 var GEMINI_AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
 var GEMINI_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
 var GEMINI_USERINFO_ENDPOINT = "https://www.googleapis.com/oauth2/v2/userinfo";
@@ -71048,7 +72205,7 @@ async function listenCallback(handler, preferredPort) {
   return attempt(preferredPort);
 }
 async function startGeminiOAuthFlow(options = {}) {
-  const state = randomBytes13(16).toString("hex");
+  const state = randomBytes15(16).toString("hex");
   let resolveCode = () => {
   };
   let rejectCode = () => {
@@ -71502,7 +72659,7 @@ var GeminiAuth = class extends Service9 {
 };
 
 // vendor/channel-pack/src/gemini-sigstore.ts
-import { createHash as createHash14 } from "node:crypto";
+import { createHash as createHash15 } from "node:crypto";
 import { existsSync as existsSync10, mkdirSync as mkdirSync11, readFileSync as readFileSync13, renameSync as renameSync11, writeFileSync as writeFileSync12 } from "node:fs";
 import { dirname as dirname5, join as join14 } from "node:path";
 var GEMINI_SIG_FILE = "gemini-sigs.json";
@@ -71510,7 +72667,7 @@ var GEMINI_SIG_MAX_ENTRIES = 2e3;
 var SIG_KEY_BODY_LIMIT = 512;
 function geminiSigKey(role, text) {
   const body = text.length > SIG_KEY_BODY_LIMIT ? text.slice(0, SIG_KEY_BODY_LIMIT) : text;
-  return createHash14("sha256").update(`${role}\0${body}`, "utf8").digest("hex").slice(0, 16);
+  return createHash15("sha256").update(`${role}\0${body}`, "utf8").digest("hex").slice(0, 16);
 }
 function geminiToolSigKey(name2, argsJson) {
   return geminiSigKey(`tool:${name2}`, argsJson);
@@ -72735,6 +73892,12 @@ function apply(ctx, config = {}) {
       },
       get agentV3() {
         return readTraeAgentV3Preference(ctx).on;
+      },
+      get agentV5() {
+        return readTraeAgentV5Preference(ctx).on;
+      },
+      get agentIncremental() {
+        return readTraeAgentIncrementalPreference(ctx).on;
       }
     }
   });

@@ -40,7 +40,11 @@ import { LOBSTERAI } from './lobsterai-product.js'
 import { QODER, QODER_CN } from './qoder-product.js'
 import { TRAE } from './trae-product.js'
 import { readTraeMaxContext } from './trae-max-context.js'
-import { readTraeAgentV3Preference } from './trae-agent-v3-preference.js'
+import {
+  readTraeAgentIncrementalPreference,
+  readTraeAgentV3Preference,
+  readTraeAgentV5Preference,
+} from './trae-agent-preference.js'
 import { CLINE } from './cline-product.js'
 import { configureDeadModelStore, withDeadModelPruning } from './dead-model-store.js'
 import type { LobsteraiCredential } from './lobsterai.js'
@@ -675,6 +679,8 @@ export function apply(ctx: Context, config: {
       ...TRAE,
       get maxMode() { return readTraeMaxContext(ctx).on },
       get agentV3() { return readTraeAgentV3Preference(ctx).on },
+      get agentV5() { return readTraeAgentV5Preference(ctx).on },
+      get agentIncremental() { return readTraeAgentIncrementalPreference(ctx).on },
     },
   })
 

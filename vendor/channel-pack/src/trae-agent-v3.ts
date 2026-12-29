@@ -81,6 +81,8 @@ export interface AgentV3ToolSpecs {
   servers: Array<Record<string, unknown>>
   names: Record<string, string[]>
   available: string[]
+  /** 仅真实工具名（不含占位槽），用于过滤模型误报的占位工具调用。 */
+  known: string[]
 }
 
 export interface AgentV3TaskContext {
@@ -215,49 +217,55 @@ export function buildAgentV3Headers(identity: AgentV3Identity, hints: AgentV3Dev
  * MCP server named `client` (`full_label: "client_<name>"`, `input_schema` as a
  * JSON string), `mcp_tool_name` lists their names, and `available_tool_list`
  * carries the `client_` prefixed names the model matches against.
+ *
+ * 准入要求工具声明不少于 {@link TRAE_AGENT_V3_MIN_AVAILABLE_TOOLS} 项。占位槽
+ * 必须同时写进 `mcp_tool_list`、`mcp_tool_name` 与 `available_tool_list`；
+ * 只补 `available_tool_list` 会被上游判成非法工具名。
  */
-export function padAgentV3AvailableTools(available: readonly string[]): string[] {
-  const padded = [...available]
-  if (padded.length >= TRAE_AGENT_V3_MIN_AVAILABLE_TOOLS) return padded
-  const names = new Set(padded)
-  for (let slot = 0; padded.length < TRAE_AGENT_V3_MIN_AVAILABLE_TOOLS; slot += 1) {
-    const placeholder = `__trae_client_tool_slot_${slot}`
-    if (names.has(placeholder)) continue
-    names.add(placeholder)
-    padded.push(placeholder)
-  }
-  return padded
-}
-
 export function buildAgentV3ToolSpecs(tools: unknown): AgentV3ToolSpecs {
   const specs: Array<Record<string, unknown>> = []
   const names: string[] = []
+  const known: string[] = []
   const seen = new Set<string>()
-  if (!Array.isArray(tools)) return { servers: [], names: {}, available: [] }
-  for (const rawTool of tools) {
-    const tool = rawTool !== null && typeof rawTool === 'object' ? rawTool as Record<string, any> : undefined
-    if (tool === undefined) continue
-    const fn = tool.function !== null && typeof tool.function === 'object' ? tool.function as Record<string, any> : tool
-    const name = typeof fn.name === 'string' ? fn.name.trim() : ''
-    if (name === '' || seen.has(name)) continue
-    const description = typeof fn.description === 'string' ? fn.description : ''
-    let schema = JSON.stringify({ type: 'object', properties: {} })
-    const rawParameters = fn.parameters
-    if (typeof rawParameters === 'string') {
-      try {
-        JSON.parse(rawParameters)
-        schema = rawParameters
-      } catch {
-        // Keep the empty schema for an unparseable schema string.
+  if (Array.isArray(tools)) {
+    for (const rawTool of tools) {
+      const tool = rawTool !== null && typeof rawTool === 'object' ? rawTool as Record<string, any> : undefined
+      if (tool === undefined) continue
+      const fn = tool.function !== null && typeof tool.function === 'object' ? tool.function as Record<string, any> : tool
+      const name = typeof fn.name === 'string' ? fn.name.trim() : ''
+      if (name === '' || seen.has(name)) continue
+      const description = typeof fn.description === 'string' ? fn.description : ''
+      let schema = JSON.stringify({ type: 'object', properties: {} })
+      const rawParameters = fn.parameters
+      if (typeof rawParameters === 'string') {
+        try {
+          JSON.parse(rawParameters)
+          schema = rawParameters
+        } catch {
+          // Keep the empty schema for an unparseable schema string.
+        }
+      } else if (rawParameters !== null && typeof rawParameters === 'object' && !Array.isArray(rawParameters)) {
+        schema = JSON.stringify(rawParameters)
       }
-    } else if (rawParameters !== null && typeof rawParameters === 'object' && !Array.isArray(rawParameters)) {
-      schema = JSON.stringify(rawParameters)
+      specs.push({ name, label: name, full_label: `client_${name}`, description, input_schema: schema })
+      names.push(name)
+      known.push(name)
+      seen.add(name)
     }
-    specs.push({ name, label: name, full_label: `client_${name}`, description, input_schema: schema })
-    names.push(name)
-    seen.add(name)
   }
-  if (specs.length === 0) return { servers: [], names: {}, available: [] }
+  for (let slot = 0; names.length < TRAE_AGENT_V3_MIN_AVAILABLE_TOOLS; slot += 1) {
+    const placeholder = `__trae_client_tool_slot_${slot}`
+    if (seen.has(placeholder)) continue
+    specs.push({
+      name: placeholder,
+      label: placeholder,
+      full_label: `client_${placeholder}`,
+      description: '预留槽位，仅供协议对齐，不提供任何功能，禁止调用。',
+      input_schema: '{"type":"object","properties":{}}',
+    })
+    names.push(placeholder)
+    seen.add(placeholder)
+  }
   return {
     servers: [{
       server_name: 'client',
@@ -268,6 +276,7 @@ export function buildAgentV3ToolSpecs(tools: unknown): AgentV3ToolSpecs {
     }],
     names: { client: names },
     available: names.map(name => `client_${name}`),
+    known,
   }
 }
 
@@ -625,6 +634,9 @@ export interface AgentV3BodyOptions {
   toolSpecs?: AgentV3ToolSpecs
   system?: string
   reasoningEffort?: string
+  /** 增量续接：上游历史 ID 列表与只含新增消息的 transcript。 */
+  historyIds?: readonly string[]
+  transcriptMessages?: readonly unknown[]
 }
 
 /** Build the `POST /api/agent/v3/create_agent_task` request body. */
@@ -640,8 +652,11 @@ export function buildAgentV3Body(messages: unknown, model: string, options: Agen
     }
   }
   const systemPrompt = systemParts.join('\n\n')
+  const transcriptList = Array.isArray(options.transcriptMessages)
+    ? options.transcriptMessages as Record<string, any>[]
+    : list
   const transcript = fitAgentV3Transcript(
-    formatTranscript(list),
+    formatTranscript(transcriptList),
     Math.max(0, TRAE_AGENT_V3_PROMPT_MAX_BYTES - utf8Bytes(AGENT_V3_TRANSCRIPT_HEADER)),
   )
   const prompt = `${AGENT_V3_TRANSCRIPT_HEADER}${transcript}`
@@ -684,7 +699,7 @@ export function buildAgentV3Body(messages: unknown, model: string, options: Agen
     doc_type: '',
     sandbox_mode_enabled: 'true',
   }
-  const specs = options.toolSpecs ?? { servers: [], names: {}, available: [] }
+  const specs = options.toolSpecs ?? { servers: [], names: {}, available: [], known: [] }
   const body: Record<string, unknown> = {
     agent_id: null,
     tunnel_id: null,
@@ -713,11 +728,11 @@ export function buildAgentV3Body(messages: unknown, model: string, options: Agen
       messages: userMessages,
       query,
     },
-    history_id_list: [],
+    history_id_list: Array.isArray(options.historyIds) ? [...options.historyIds] : [],
     missing_history: null,
-    // 真实工具保留在列表里；不足门槛时补占位槽。真实工具调用仍走
-    // mcp_tool_list / mcp_tool_name。
-    available_tool_list: padAgentV3AvailableTools(specs.available),
+    // 真实工具保留在列表里；不足门槛时补占位槽，并与 mcp_tool_list /
+    // mcp_tool_name 同步声明。
+    available_tool_list: specs.available,
     mcp_tool_list: specs.servers,
     mcp_tool_name: specs.names,
     render_context: {
@@ -761,6 +776,10 @@ export interface AgentV3TranslateOptions {
   conversationId: string
   knownTools?: ReadonlySet<string>
   taskContext?: AgentV3TaskContext
+  /** 响应中的 history 帧会追加到这里，供增量续接快照保存。 */
+  historyIds?: string[]
+  onComplete?: (info: { hasCalls: boolean }) => void
+  onError?: () => void
 }
 
 /**
@@ -821,6 +840,7 @@ export function translateAgentV3Response(response: Response, options: AgentV3Tra
         }
         send('done', { finish_reason: lengthLimit ? 'length' : calls.length > 0 ? 'tool_calls' : 'stop' })
         closed = true
+        options.onComplete?.({ hasCalls: calls.length > 0 })
         controller.close()
       }
       const settle = (): void => {
@@ -832,6 +852,7 @@ export function translateAgentV3Response(response: Response, options: AgentV3Tra
         closed = true
         slots.clear()
         forgetAgentV3TaskContext(options.conversationId)
+        options.onError?.()
         if (terminal === 'error') {
           controller.close()
           return
@@ -840,6 +861,13 @@ export function translateAgentV3Response(response: Response, options: AgentV3Tra
       }
 
       const dispatch = (event: string, raw: Record<string, any>): void => {
+        if (event === 'history') {
+          const hid = raw?.history_data?.history_id ?? raw?.history?.history_id
+          if (typeof hid === 'string' && hid !== '' && Array.isArray(options.historyIds) && !options.historyIds.includes(hid)) {
+            options.historyIds.push(hid)
+          }
+          return
+        }
         if (event === 'task_created') {
           if (typeof raw.task_id === 'string') taskId = raw.task_id
           if (typeof raw.agent_run_id === 'string') agentRunId = raw.agent_run_id
