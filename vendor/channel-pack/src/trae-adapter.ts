@@ -1996,7 +1996,7 @@ export class TraeAdapter extends LlmAdapter {
     const upstreamSessionId = traeConversationId(credential, sessionId)
     const conversationId = agentV3ConversationId(upstreamSessionId)
     const toolSpecs = buildAgentV3ToolSpecs(options.tools)
-    const knownTools = new Set(toolSpecs.names.client)
+    const knownTools = new Set(toolSpecs.known)
     const trackedFetch: typeof fetch = (input, init) => dispatchAttempt(() => {
       options.signal?.throwIfAborted()
       const dispatched = (options as GenerateOptions & { [TRAE_DISPATCH_ACCOUNT]?: { id: string } })[TRAE_DISPATCH_ACCOUNT]

@@ -195,10 +195,14 @@ assert.equal(body1.config_name, model)
 assert.match(body1.conversation_id, /^[0-9a-f]{24}$/, 'conversation id is the stable 24-hex form')
 assert.equal(body1.available_tool_list.length, 16, 'available_tool_list meets the admission threshold')
 assert.equal(body1.available_tool_list[0], 'client_get_weather', 'tools are declared with the client_ prefix')
-assert.ok(body1.available_tool_list.slice(1).every(name => name.startsWith('__trae_client_tool_slot_')),
+assert.ok(body1.available_tool_list.slice(1).every(name => name.startsWith('client___trae_client_tool_slot_')),
   'the remaining slots are placeholders')
+assert.equal(body1.mcp_tool_list[0].tools.length, 16, 'placeholder slots are declared in mcp_tool_list too')
 assert.equal(body1.mcp_tool_list[0].tools[0].full_label, 'client_get_weather')
-assert.deepEqual(body1.mcp_tool_name, { client: ['get_weather'] })
+assert.equal(body1.mcp_tool_name.client.length, 16, 'mcp_tool_name declares the same 16 tools')
+assert.equal(body1.mcp_tool_name.client[0], 'get_weather')
+assert.ok(body1.mcp_tool_name.client.slice(1).every(name => name.startsWith('__trae_client_tool_slot_')),
+  'mcp_tool_name lists the placeholder tool names')
 assert.match(body1.user_input.messages[0].text_content, /weather in Paris/, 'prompt is in user_input.messages')
 assert.match(body1.render_context.variables, /weather in Paris/, 'prompt is also in render_context.variables')
 const toolBlock = chunks1.find(chunk => chunk.type === 'block-end' && chunk.block?.type === 'tool-call')
@@ -237,7 +241,9 @@ assert.equal(requests.at(-1).body.max_tokens, undefined)
 assert.equal(partial.at(-1).reason.kind, 'max-tokens')
 assert.equal(partial.at(-1).traeRequestBudget, undefined, 'agent-v3 does not send a token budget')
 assert.equal(requests.at(-1).body.available_tool_list.length, 16, 'a tool-less turn also meets the admission threshold')
-assert.ok(requests.at(-1).body.available_tool_list.every(name => name.startsWith('__trae_client_tool_slot_')))
+assert.ok(requests.at(-1).body.available_tool_list.every(name => name.startsWith('client___trae_client_tool_slot_')))
+assert.equal(requests.at(-1).body.mcp_tool_list[0].tools.length, 16, 'a tool-less turn declares all 16 placeholder tools')
+assert.equal(requests.at(-1).body.mcp_tool_name.client.length, 16)
 
 // ── explicit access rejection (4011 + access_rejected [U002]) ──────────────
 mode = 'u002'
