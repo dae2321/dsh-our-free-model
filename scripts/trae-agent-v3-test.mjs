@@ -18,8 +18,10 @@ import { fileURLToPath } from 'node:url'
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'ofm-trae-agent-v3-'))
 process.env.DSH_CHANNEL_PACK_STATE_DIR = scratch
 process.env.DSH_HOME = scratch
-// The switch is on by default: the whole main path must run without the env var.
+// Keep the default-off contract independent of the caller's profile.
 delete process.env.DSH_TRAE_AGENT_V3
+delete process.env.DSH_TRAE_AGENT_V5
+delete process.env.DSH_TRAE_AGENT_INCREMENTAL
 
 const kernel = new URL('./lib/channel-pack-kernel.mjs', import.meta.url).href
 const sourceRoot = new URL('../vendor/channel-pack/src/', import.meta.url).href
@@ -72,7 +74,6 @@ const requests = []
 const billingRequests = []
 let mode = 'tool'
 let exhaustedOnceFired = false
-let incrementalCounter = 0
 const textStopStream = [
   'event: output',
   'data: {"response":"ok"}',
@@ -93,6 +94,9 @@ const fetchImpl = async (input, init) => {
   }
   requests.push({ path: url.pathname, headers: new Headers(init?.headers), body })
   if (url.pathname === '/api/agent/v3/create_agent_task') {
+    if (mode === 'placeholder') {
+      return new Response('event: tool_call\ndata: {"toolcall_id":"fake","tool_name":"client___trae_client_tool_slot_1","arguments":"{}"}\n\nevent: turn_completion\ndata: {}\n\n')
+    }
     if (mode === 'length') {
       return new Response('event: thought\ndata: {"thought":"partial"}\n\nevent: turn_completion\ndata: {"finish_reason":"length"}\n\n')
     }
@@ -105,26 +109,6 @@ const fetchImpl = async (input, init) => {
     }
     if (mode === 'text') {
       return new Response(textStopStream, { status: 200, headers: { 'content-type': 'text/event-stream' } })
-    }
-    if (mode === 'incremental') {
-      incrementalCounter += 1
-      return new Response([
-        'event: task_created',
-        `data: ${JSON.stringify({ task_id: 'task-fixture', agent_run_id: 'run-fixture' })}`,
-        '',
-        'event: history',
-        `data: ${JSON.stringify({ history_id: `hist-${incrementalCounter}` })}`,
-        '',
-        'event: output',
-        'data: {"response":"ok"}',
-        '',
-        'event: token_usage',
-        'data: {"prompt_tokens":100,"completion_tokens":5,"total_tokens":105}',
-        '',
-        'event: turn_completion',
-        'data: {"finish_reason":"stop"}',
-        '',
-      ].join('\n'), { status: 200, headers: { 'content-type': 'text/event-stream' } })
     }
     if (mode === '4000105-once') {
       if (!exhaustedOnceFired) {
@@ -177,7 +161,7 @@ const fetchImpl = async (input, init) => {
 }
 
 const { TraeAdapter } = await import('../vendor/channel-pack/src/trae-adapter.ts')
-const { TRAE } = await import('../vendor/channel-pack/src/trae-product.ts')
+const { TRAE, traeUploadUrl } = await import('../vendor/channel-pack/src/trae-product.ts')
 const agentV3Product = { ...TRAE, agentV3: true }
 const adapter = new TraeAdapter({
   credentialRef: 'FIXTURE',
@@ -247,6 +231,7 @@ const chunks2 = await collect({ provider: 'trae', model, sessionId: 'session-fix
 assert.equal(requests.length, 2)
 assert.equal(requests[1].path, '/api/agent/v3/commit_toolcall_result', 'a tool result turn must commit against the task')
 const body2 = requests[1].body
+assert.equal(billingRequests.at(-1).body.session_id, body1.session_id)
 assert.equal(body2.task_id, 'task-fixture')
 assert.equal(body2.conversation_id, body1.conversation_id, 'the commit names the same conversation')
 assert.equal(body2.toolcall_results.length, 1)
@@ -348,59 +333,9 @@ await assert.rejects(
 )
 assert.equal(requests.length, beforeExhaustedAfterText + 1, '4000105 after output is not replayed')
 
-// ── agent-v3 incremental continuation (history_id_list) ───────────────────
-mode = 'incremental'
-incrementalCounter = 0
-const incrementalStart = requests.length
-const incrementalSession = 'session-incremental'
-const incrementalMessages = [userMessage]
-for (let i = 1; i <= 3; i += 1) {
-  const chunks = await collect({ provider: 'trae', model, sessionId: incrementalSession, messages: incrementalMessages })
-  assert.equal(chunks.at(-1).reason.kind, 'stop', `incremental turn ${i} finishes normally`)
-  incrementalMessages.push({ role: 'assistant', content: [{ type: 'text', text: `ok${i}` }] })
-  incrementalMessages.push({ role: 'user', content: [{ type: 'text', text: `follow-up ${i}` }] })
-}
-const incrementalRequests = requests.slice(incrementalStart)
-assert.equal(incrementalRequests.length, 3)
-assert.deepEqual(incrementalRequests[0].body.history_id_list, [], 'the first turn sends no history ids')
-assert.match(incrementalRequests[0].body.query, /## Conversation Transcript/, 'the first turn sends the full transcript')
-assert.deepEqual(incrementalRequests[1].body.history_id_list, ['hist-1'], 'the second turn continues from the history id')
-assert.ok(!incrementalRequests[1].body.query.includes('## Conversation Transcript'), 'incremental prompts omit the transcript header')
-assert.match(incrementalRequests[1].body.query, /follow-up 1/, 'incremental prompts carry the new tail messages')
-assert.ok(!incrementalRequests[1].body.query.includes('weather in Paris'), 'incremental prompts drop the already-covered prefix')
-assert.deepEqual(incrementalRequests[2].body.history_id_list, ['hist-1', 'hist-2'], 'history ids accumulate across turns')
-assert.equal(new Set(incrementalRequests.map(request => request.body.conversation_id)).size, 1,
-  'conversation_id stays stable across incremental turns')
-
-// ── 前缀被重写（live-compact）时回退到仍对齐的 history 断点 ───────────────
-incrementalCounter = 0
-const compactStart = requests.length
-const compactSession = 'session-incremental-compact'
-const compactTurn1 = [{ role: 'user', content: [{ type: 'text', text: 'origin question' }] }]
-await collect({ provider: 'trae', model, sessionId: compactSession, messages: compactTurn1 })
-const compactTurn2 = [
-  ...compactTurn1,
-  { role: 'assistant', content: [{ type: 'text', text: 'answer one' }] },
-  { role: 'user', content: [{ type: 'text', text: 'follow-up question' }] },
-]
-await collect({ provider: 'trae', model, sessionId: compactSession, messages: compactTurn2 })
-// live-compact 把中间 2 条压成一条摘要，并接上新用户消息：前缀只到 [0] 保持一致。
-const compactedMessages = [
-  compactTurn1[0],
-  { role: 'user', content: [{ type: 'text', text: 'Spine extract: condensed history' }] },
-  { role: 'user', content: [{ type: 'text', text: 'new question after compaction' }] },
-]
-const compactedChunks = await collect({ provider: 'trae', model, sessionId: compactSession, messages: compactedMessages })
-assert.equal(compactedChunks.at(-1).reason.kind, 'stop', 'the turn after compaction still finishes normally')
-const compactRequests = requests.slice(compactStart)
-assert.equal(compactRequests.length, 3)
-assert.deepEqual(compactRequests[0].body.history_id_list, [], 'no ids before the first turn')
-assert.deepEqual(compactRequests[1].body.history_id_list, ['hist-1'])
-assert.deepEqual(compactRequests[2].body.history_id_list, ['hist-1'],
-  'after a rewritten prefix the plan falls back to the last aligned history segment')
-assert.match(compactRequests[2].body.query, /condensed history/, 'the rewritten tail is sent as the new content')
-assert.match(compactRequests[2].body.query, /new question after compaction/)
-assert.ok(!compactRequests[2].body.query.includes('answer one'), 'messages before the fallback point are not resent')
+mode = 'placeholder'
+await assert.rejects(() => collect({ provider: 'trae', model, sessionId: 'slot-test', messages: [userMessage], tools: [tool] }),
+  { code: 'TOOL_ARGUMENTS_INVALID' })
 
 // ── module-level regressions ──────────────────────────────────────────────
 const errors = await import('../vendor/channel-pack/src/trae-errors.ts')
@@ -427,6 +362,15 @@ assert.deepEqual(
   mod.unwrapAgentV3ToolCall('run_mcp', { args: { city: 'Paris' }, tool_name: 'get_weather' }, new Set()),
   { name: 'get_weather', args: { city: 'Paris' } },
 )
+for (const name of ['__trae_client_tool_slot_0', 'client___trae_client_tool_slot_1']) {
+  const specs = mod.buildAgentV3ToolSpecs([tool])
+  assert.ok(!specs.known.includes(name))
+  await assert.rejects(() => mod.translateAgentV3Response(new Response(
+    'event: tool_call\ndata: {"toolcall_id":"valid","tool_name":"client_get_weather","arguments":"{}"}\n\n' +
+    'event: tool_call\ndata: ' + JSON.stringify({ toolcall_id: 'placeholder', tool_name: name, arguments: '{}' }) +
+    '\n\nevent: turn_completion\ndata: {}\n\n',
+  ), { conversationId: 'placeholder', knownTools: new Set(specs.known) }).text(), { code: 'TOOL_ARGUMENTS_INVALID' })
+}
 assert.equal(mod.inlineAgentV3LocalFiles, undefined, 'conversation paths must not trigger local file reads')
 assert.equal(mod.readTraeFileAsText, undefined, 'the local file reader is removed from the agent-v3 module')
 
@@ -442,6 +386,7 @@ await assert.rejects(
 )
 
 // 半个工具调用随后 EOF：不得发空参数调用，也不得留下待提交上下文。
+let partialAccepted = false
 const partialToolKey = 'partial-tool-eof'
 const partialToolEof = [
   'event: task_created',
@@ -453,18 +398,23 @@ const partialToolEof = [
 ].join('\n')
 await assert.rejects(
   () => mod.translateAgentV3Response(new Response(partialToolEof), {
-    conversationId: partialToolKey,
+    conversationId: partialToolKey, onComplete: () => { partialAccepted = true },
     knownTools: new Set(['get_weather']),
   }).text(),
   { code: 'STREAM_CUT' },
 )
-assert.equal(mod.takeAgentV3TaskContext(partialToolKey), undefined)
+assert.equal(partialAccepted, false)
+let errorCount = 0
+await assert.rejects(() => mod.translateAgentV3Response(new Response(new ReadableStream({
+  start(controller) { controller.error(new Error('fixture read error')) },
+})), { conversationId: 'read-failure', onError: () => { errorCount++ } }).text(), /fixture read error/)
+assert.equal(errorCount, 1, 'reader exceptions invalidate the pending plan')
 
 // 终态后同块 usage 要保留；提前关闭翻译流时必须取消未结束的源流。
 let sourceCancels = 0
 const terminalAndUsage = [
   'event: turn_completion',
-  'data: {"task_completion":true}',
+  'data: {"task_completion":true,"status":"success"}',
   '',
   'event: token_usage',
   'data: {"prompt_tokens":9,"completion_tokens":3,"total_tokens":12}',
@@ -486,21 +436,84 @@ const usageAt = terminalText.indexOf('event: token_usage')
 const doneAt = terminalText.indexOf('event: done')
 assert.ok(usageAt >= 0 && doneAt > usageAt, 'trailing usage precedes the translated done event')
 assert.equal(sourceCancels, 1, 'an early terminal response cancels the underlying source stream')
+await assert.rejects(() => mod.translateAgentV3Response(new Response(terminalAndUsage.replace('success', 'failed')),
+  { conversationId: 'failed' }).text(), { code: 'STREAM_CUT' })
 
 let uploadStep = 0
-const uploadFetch = async (input) => {
+const uploadFetch = async (input, init) => {
+  assert.equal(init.redirect, 'manual')
   uploadStep += 1
   const url = String(input)
   if (url.endsWith('/get_resource_upload_url')) {
-    return Response.json({ store_infos: [{ store_uri: 'bucket/img.png', auth: 'upload-auth' }], session_key: 'session-key', upload_hosts: ['upload.example'] })
+    return Response.json({ store_infos: [{ store_uri: 'bucket/img.png', auth: 'upload-auth' }], session_key: 'session-key', upload_hosts: ['upload.trae.cn'] })
   }
-  if (url === 'https://upload.example/bucket/img.png') return Response.json({ success: 0 })
+  if (url === 'https://upload.trae.cn/bucket/img.png') return Response.json({ success: 0 })
   if (url.endsWith('/commit_resource_upload_result')) return Response.json({})
   throw new Error(`unexpected upload URL ${url}`)
 }
 const imageId = await mod.uploadAgentV3Image(uploadFetch, 'https://trae.example', { userId: 'u', deviceId: '1'.repeat(15), machineId: 'a'.repeat(64), accessToken: 't' }, {}, Buffer.from('png'), 'image/png')
 assert.equal(imageId, 'bucket/img.png')
 assert.equal(uploadStep, 3, 'image upload is URL → PUT → commit')
+
+const uploadIdentity = { userId: 'u', deviceId: '1', machineId: 'm', accessToken: 'fixture-login-jwt' }
+const signed = 'https://assets-cdn.example.com/files/photo.png?signature=a%2Fb%3D'
+for (const [host, uri, expected] of [
+  ['bucket.tos-cn-guangzhou.volces.com', 'path/image.png', 'https://bucket.tos-cn-guangzhou.volces.com/path/image.png'],
+  ['https://upload-cdn.example.com:443/', '/bucket/p.png', 'https://upload-cdn.example.com/bucket/p.png'],
+  ['', signed, signed],
+]) {
+  const uploads = []
+  await mod.uploadAgentV3Image(async (input, init) => {
+    if (init.method === 'PUT') {
+      uploads.push({ input, init })
+      return new Response(null, { status: 200 })
+    }
+    if (input.endsWith('/commit_resource_upload_result')) return Response.json({})
+    return Response.json({ store_infos: [{ store_uri: uri, auth: 'per-object' }], upload_hosts: [host] })
+  }, 'https://trae.example', uploadIdentity, {}, Buffer.from('photo'), 'image/png')
+  assert.equal(uploads.length, 1)
+  const { input, init } = uploads[0]
+  assert.equal(input, expected)
+  assert.equal(init.redirect, 'manual')
+  assert.equal(init.credentials, 'omit')
+  const headers = new Headers(init.headers)
+  assert.equal(headers.get('authorization'), 'per-object')
+  assert.deepEqual([...headers.keys()].sort(), ['authorization', 'content-crc32', 'content-type'])
+  assert.doesNotMatch(JSON.stringify([...headers]), /fixture-login-jwt/)
+}
+
+for (const store_uri of [
+  'https://127.0.0.1/object', 'http://upload.trae.cn/object', 'https://upload.trae.cn.evil.test/image',
+  '//10.0.1.2/', 'https://[::1]/', 'https://u@upload.trae.cn/image', 'https://upload.trae.cn:8080/a',
+  'https://8.8.8.8/file', 'https://[2001:db8::42]/file', 'https://[::ffff:127.0.0.1]/file',
+  'https://127.1/x', 'https://0x7f000001/x', 'https://2130706433/x', 'https://localhost/x',
+  'https://foo.localhost/x', 'https://host.LOCAL./x', 'https://host.internal/x', 'https://metadata/x',
+  'https://@cdn.example.com/x', 'https://cdn.example.com/#fragment', 'https:///cdn.example.com/x',
+  'https://cdn.example.com\\@example.com/file', 'https://cdn.example.com/a/../b',
+  '../private', '/a/%2e%2e/private', '/%2f%2fhost/object', 'https:malformed', 'data:image/png,invalid',
+]) {
+  let calls = 0
+  await assert.rejects(() => mod.uploadAgentV3Image(async () => {
+    calls++
+    return Response.json({ store_infos: [{ store_uri, auth: 'fixture' }], upload_hosts: ['upload.trae.cn'] })
+  }, 'https://trae.example', { userId: 'u', deviceId: '1', machineId: 'm', accessToken: 't' }, {}, Buffer.from('png'), 'image/png'),
+  /untrusted image upload URL/)
+  assert.equal(calls, 1, 'untrusted metadata never reaches PUT')
+}
+for (const host of ['localhost', 'node.internal', '10.0.0.1', 'https://cdn.example.com:8443', 'https://cdn.example.com/base',
+  'https://cdn.example.com?next=', 'cdn.example.com@public.example.com', 'http://cdn.example.com']) {
+  assert.throws(() => traeUploadUrl(host, 'file.png'), /untrusted image upload URL/)
+}
+for (const auth of ['per-object', uploadIdentity.accessToken, 'Cloud-IDE-JWT ' + uploadIdentity.accessToken,
+  'Bearer\t' + uploadIdentity.accessToken]) {
+  const requests = []
+  await assert.rejects(() => mod.uploadAgentV3Image(async (url, init) => {
+    requests.push(init.method)
+    if (init.method === 'PUT') return new Response(null, { status: 307, headers: { location: 'https://other.example.com/private' } })
+    return Response.json({ store_infos: [{ store_uri: signed, auth }] })
+  }, 'https://trae.example', uploadIdentity, {}, Buffer.from('photo'), 'image/png'), /image upload/i)
+  assert.deepEqual(requests, auth === 'per-object' ? ['POST', 'PUT'] : ['POST'])
+}
 
 // ── tool-result images are uploaded and committed with the result ──────────
 const imageRequests = []
@@ -524,9 +537,9 @@ const imageFetch = async (input, init) => {
     ].join('\n'), { status: 200, headers: { 'content-type': 'text/event-stream' } })
   }
   if (url.pathname.endsWith('/get_resource_upload_url')) {
-    return Response.json({ store_infos: [{ store_uri: 'bucket/tool.png', auth: 'upload-auth' }], session_key: 'session-key', upload_hosts: ['upload.example'] })
+    return Response.json({ store_infos: [{ store_uri: 'bucket/tool.png', auth: 'upload-auth' }], session_key: 'session-key', upload_hosts: ['upload.trae.cn'] })
   }
-  if (url.hostname === 'upload.example') return Response.json({ success: 0 })
+  if (url.hostname === 'upload.trae.cn') return Response.json({ success: 0 })
   if (url.pathname.endsWith('/commit_resource_upload_result')) return Response.json({})
   if (url.pathname === '/api/agent/v3/commit_toolcall_result') {
     return new Response([

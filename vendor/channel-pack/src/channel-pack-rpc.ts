@@ -69,7 +69,14 @@ import { LOBSTERAI } from './lobsterai-product.js'
 import { QODER, QODER_CN, qoderCatalogInfo, type QoderProduct } from './qoder-product.js'
 import { TRAE } from './trae-product.js'
 import { readTraeMaxContext, writeTraeMaxContext } from './trae-max-context.js'
-import { readTraeAgentV3Preference, writeTraeAgentV3Preference } from './trae-agent-v3-preference.js'
+import {
+  readTraeAgentIncrementalPreference,
+  readTraeAgentV3Preference,
+  readTraeAgentV5Preference,
+  writeTraeAgentIncrementalPreference,
+  writeTraeAgentV3Preference,
+  writeTraeAgentV5Preference,
+} from './trae-agent-preference.js'
 import { CLINE } from './cline-product.js'
 import {
   isLobsteraiRefreshable,
@@ -2944,6 +2951,7 @@ if (provider === LOBSTERAI.id) {
         const account = await retestAccount(pool, req.accountId, {
           ...(config.fetcher === undefined ? {} : { fetchImpl: config.fetcher }),
           traeAgentV3: readTraeAgentV3Preference(ctx).on,
+          traeAgentV5: readTraeAgentV5Preference(ctx).on,
         })
         return {
           ok: true,
@@ -2958,6 +2966,7 @@ if (provider === LOBSTERAI.id) {
         const value = await retestAllAccounts(pool, req.provider, {
           ...(config.fetcher === undefined ? {} : { fetchImpl: config.fetcher }),
           traeAgentV3: readTraeAgentV3Preference(ctx).on,
+          traeAgentV5: readTraeAgentV5Preference(ctx).on,
         })
         return { ok: true, value }
       }
@@ -3016,6 +3025,7 @@ if (provider === LOBSTERAI.id) {
         const value: RpcTestAccountResponse = await testAccountCandidates(pool, accountId, candidates, {
           ...(config.fetcher === undefined ? {} : { fetchImpl: config.fetcher }),
           traeAgentV3: readTraeAgentV3Preference(ctx).on,
+          traeAgentV5: readTraeAgentV5Preference(ctx).on,
         })
         return { ok: true, value }
       }
@@ -3824,6 +3834,36 @@ if (provider === LOBSTERAI.id) {
         }
         writeTraeAgentV3Preference(ctx, request.on)
         return { ok: true, value: readTraeAgentV3Preference(ctx) }
+      }
+
+      case 'model.getAgentV5': {
+        if (request?.provider !== TRAE.id) {
+          return { ok: false, error: { code: 'bad-request', message: 'provider 必须为 trae' } }
+        }
+        return { ok: true, value: readTraeAgentV5Preference(ctx) }
+      }
+
+      case 'model.setAgentV5': {
+        if (request?.provider !== TRAE.id || typeof request.on !== 'boolean') {
+          return { ok: false, error: { code: 'bad-request', message: 'provider 必须为 trae，on 必须为布尔值' } }
+        }
+        writeTraeAgentV5Preference(ctx, request.on)
+        return { ok: true, value: readTraeAgentV5Preference(ctx) }
+      }
+
+      case 'model.getAgentIncremental': {
+        if (request?.provider !== TRAE.id) {
+          return { ok: false, error: { code: 'bad-request', message: 'provider 必须为 trae' } }
+        }
+        return { ok: true, value: readTraeAgentIncrementalPreference(ctx) }
+      }
+
+      case 'model.setAgentIncremental': {
+        if (request?.provider !== TRAE.id || typeof request.on !== 'boolean') {
+          return { ok: false, error: { code: 'bad-request', message: 'provider 必须为 trae，on 必须为布尔值' } }
+        }
+        writeTraeAgentIncrementalPreference(ctx, request.on)
+        return { ok: true, value: readTraeAgentIncrementalPreference(ctx) }
       }
 
       // 打开/关闭某个模型。写入后**不重建适配器**：适配器的 listModels 每次
